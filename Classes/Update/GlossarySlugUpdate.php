@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace JWeiland\Glossary2\Update;
 
 use Doctrine\DBAL\Exception;
+use Psr\Log\LoggerInterface;
 use TYPO3\CMS\Core\Attribute\UpgradeWizard;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
@@ -32,7 +33,10 @@ final readonly class GlossarySlugUpdate implements UpgradeWizardInterface
 
     private const FIELD_NAME = 'path_segment';
 
-    public function __construct(private ConnectionPool $connectionPool) {}
+    public function __construct(
+        private ConnectionPool $connectionPool,
+        private LoggerInterface $logger,
+    ) {}
 
     public function getTitle(): string
     {
@@ -96,21 +100,27 @@ final readonly class GlossarySlugUpdate implements UpgradeWizardInterface
         $connection = $this->connectionPool->getConnectionForTable(self::TABLE_NAME);
         $slugHelper = $this->getSlugHelper();
         foreach ($recordsToUpdate as $recordToUpdate) {
-            if ((string)$recordToUpdate['title'] !== '') {
-                $slug = $slugHelper->sanitize((string)$recordToUpdate['title']);
-                $connection->update(
-                    self::TABLE_NAME,
-                    [
-                        self::FIELD_NAME => $this->getUniqueValue(
-                            (int)$recordToUpdate['uid'],
-                            $slug,
-                        ),
-                    ],
-                    [
-                        'uid' => (int)$recordToUpdate['uid'],
-                    ],
+            if ((string)$recordToUpdate['title'] === '') {
+                $this->logger->notice(
+                    'No slug generated for glossary record {uid}, as its title is empty.',
+                    ['uid' => (int)$recordToUpdate['uid']],
                 );
+                continue;
             }
+
+            $slug = $slugHelper->sanitize((string)$recordToUpdate['title']);
+            $connection->update(
+                self::TABLE_NAME,
+                [
+                    self::FIELD_NAME => $this->getUniqueValue(
+                        (int)$recordToUpdate['uid'],
+                        $slug,
+                    ),
+                ],
+                [
+                    'uid' => (int)$recordToUpdate['uid'],
+                ],
+            );
         }
 
         return true;
@@ -122,19 +132,26 @@ final readonly class GlossarySlugUpdate implements UpgradeWizardInterface
         $statement = $queryBuilder->prepare();
         $queryResult = $statement->executeQuery();
 
-        if ($queryResult->fetchOne()) {
-            for ($counter = 1; $counter <= 100; $counter++) {
-                $queryResult->free();
-                $newSlug = $slug . '-' . $counter;
-                $statement->bindValue(1, $newSlug);
-                $resultQuery = $statement->executeQuery();
-                if (!$resultQuery->fetchOne()) {
-                    break;
-                }
+        if (!$queryResult->fetchOne()) {
+            return $slug;
+        }
+
+        for ($counter = 1; $counter <= 100; $counter++) {
+            $queryResult->free();
+            $newSlug = $slug . '-' . $counter;
+            $statement->bindValue(1, $newSlug);
+            $resultQuery = $statement->executeQuery();
+            if (!$resultQuery->fetchOne()) {
+                return $newSlug;
             }
         }
 
-        return $newSlug ?? $slug;
+        $this->logger->warning(
+            'Could not find a unique slug for glossary record {uid} within 100 attempts. Using "{slug}".',
+            ['uid' => $uid, 'slug' => $newSlug],
+        );
+
+        return $newSlug;
     }
 
     private function getUniqueCountQueryBuilder(int $uid, string $slug): QueryBuilder
@@ -166,6 +183,9 @@ final readonly class GlossarySlugUpdate implements UpgradeWizardInterface
 
         // Safe fallback configuration if the wizard runs during a deployment cold cache state
         if (empty($fieldConfig)) {
+            $this->logger->warning(
+                'TCA of field path_segment of glossary2 is not available. Using fallback configuration to generate slugs.',
+            );
             $fieldConfig = [
                 'type' => 'slug',
                 'generatorOptions' => [

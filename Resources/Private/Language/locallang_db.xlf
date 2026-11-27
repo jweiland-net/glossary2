@@ -58,6 +58,14 @@
       <trans-unit id="plugin.preview.pageNotConfigured">
         <source>Page not configured</source>
       </trans-unit>
+      <trans-unit id="plugin.preview.noStartingPoint.title">
+        <source>No starting point selected</source>
+      </trans-unit>
+      <trans-unit id="plugin.preview.noStartingPoint.message">
+        <source>Select the folder with the glossary records as starting point of the plugin. Without starting point
+          and without a storage page configured by TypoScript or site settings no glossary entries are found.
+        </source>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace JWeiland\Glossary2\Update;
 
 use Doctrine\DBAL\Exception;
+use Psr\Log\LoggerInterface;
 use TYPO3\CMS\Core\Attribute\UpgradeWizard;
 use TYPO3\CMS\Core\Configuration\FlexForm\FlexFormTools;
 use TYPO3\CMS\Core\Database\Connection;
@@ -28,7 +29,10 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 #[UpgradeWizard('glossary2UpdateOldFlexFormFields')]
 final readonly class MoveOldFlexFormSettingsUpdate implements UpgradeWizardInterface
 {
-    public function __construct(private ConnectionPool $connectionPool) {}
+    public function __construct(
+        private ConnectionPool $connectionPool,
+        private LoggerInterface $logger,
+    ) {}
 
     /**
      * Return the speaking name of this wizard
@@ -162,11 +166,21 @@ final readonly class MoveOldFlexFormSettingsUpdate implements UpgradeWizardInter
      */
     private function getFlexFormArray(array $record): array
     {
-        $flexForm = (string)($record['pi_flexform'] ?? '') !== ''
-            ? GeneralUtility::xml2array((string)$record['pi_flexform'])
-            : [];
+        if ((string)($record['pi_flexform'] ?? '') === '') {
+            return [];
+        }
 
-        return is_array($flexForm) ? $flexForm : [];
+        $flexForm = GeneralUtility::xml2array((string)$record['pi_flexform']);
+        if (!is_array($flexForm)) {
+            $this->logger->warning(
+                'FlexForm of content element {uid} could not be parsed and is skipped: {error}',
+                ['uid' => (int)($record['uid'] ?? 0), 'error' => $flexForm],
+            );
+
+            return [];
+        }
+
+        return $flexForm;
     }
 
     /**

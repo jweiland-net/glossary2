@@ -27,6 +27,13 @@
         <source>Images</source>
       </trans-unit>
 
+      <trans-unit id="flashMessage.invalidLetter.title">
+        <source>Invalid letter</source>
+      </trans-unit>
+      <trans-unit id="flashMessage.invalidLetter.message">
+        <source>The requested letter is not valid. All glossary entries are shown instead.</source>
+      </trans-unit>
+
       <trans-unit id="pageBrowser.first">
         <source>First</source>
       </trans-unit>

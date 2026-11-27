@@ -87,7 +87,7 @@ Settings
     ..  code-block:: typoscript
         :caption: TypoScript setup
 
-        plugin.tx_glossary2.settings.templatePath = EXT:events2/Resources/Private/Templates/Glossary2.html
+        plugin.tx_glossary2.settings.templatePath = EXT:events2/Resources/Private/Templates/Glossary2.fluid.html
 
     With this setting you can override the default templatePath of glossary2
     and defined templatePaths coming from foreign extensions. So TypoScript
@@ -99,9 +99,9 @@ Settings
         :caption: TypoScript setup
 
         plugin.tx_glossary2.settings.templatePath {
-          default = EXT:glossary2/Resources/Private/Templates/Glossary2.html
-          events2 = EXT:events2/Resources/Private/Templates/Glossary2.html
-          yellowpages2 = EXT:yellowpages2/Resources/Private/Templates/Glossary2.html
+          default = EXT:glossary2/Resources/Private/Templates/Glossary2.fluid.html
+          events2 = EXT:events2/Resources/Private/Templates/Glossary2.fluid.html
+          yellowpages2 = EXT:yellowpages2/Resources/Private/Templates/Glossary2.fluid.html
         }
 
     `default` will be used, if no templatePath for a given ExtensionKey was

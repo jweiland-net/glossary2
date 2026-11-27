@@ -17,6 +17,7 @@ use JWeiland\Glossary2\Event\PostProcessFirstLettersEvent;
 use JWeiland\Glossary2\Helper\CharsetHelper;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Log\LoggerInterface;
 use TYPO3\CMS\Core\Database\Query\Expression\CompositeExpression;
 use TYPO3\CMS\Core\Database\Query\QueryBuilder;
 use TYPO3\CMS\Core\Site\Entity\Site;
@@ -37,6 +38,8 @@ use TYPO3\CMS\Extbase\Persistence\QueryResultInterface;
  */
 final readonly class GlossaryService
 {
+    private const DEFAULT_TEMPLATE_PATH = 'EXT:glossary2/Resources/Private/Templates/Glossary.fluid.html';
+
     /**
      * The constructor must not access the request or any request related
      * configuration. This service is injected into foreign repositories,
@@ -48,6 +51,7 @@ final readonly class GlossaryService
         private ViewFactoryInterface $viewFactory,
         private CharsetHelper $charsetHelper,
         private TypoScriptService $typoScriptService,
+        private LoggerInterface $logger,
     ) {}
 
     /**
@@ -314,29 +318,46 @@ final readonly class GlossaryService
     }
 
     /**
+     * Returns the absolute path of the first configured template which is allowed and exists.
+     * Paths which are not usable are logged and skipped, so the glossary never renders a non-existing path.
+     *
      * @param array<string, mixed> $options
      */
     private function getTemplatePath(array $options, ServerRequestInterface $request): string
     {
-        // Priority 1. Use path from site settings of glossary2
-        $templatePath = $this->getTemplatePathFromSiteSettings($request);
+        foreach ($this->getTemplatePathCandidates($options, $request) as $templatePath) {
+            $absoluteTemplatePath = GeneralUtility::getFileAbsFileName($templatePath);
+            if ($absoluteTemplatePath !== '' && is_file($absoluteTemplatePath)) {
+                return $absoluteTemplatePath;
+            }
 
-        // Priority 2 and 3. Use path from TypoScript of glossary2
-        if ($templatePath === '') {
-            $templatePath = $this->getTemplatePathFromTypoScript($options, $request);
+            $this->logger->warning(
+                'Template path "{templatePath}" of glossary2 does not exist or is not allowed. Using next configured path.',
+                ['templatePath' => $templatePath],
+            );
         }
 
-        // Priority 4. Use path of foreign extension
-        if ($templatePath === '' && is_string($options['templatePath'] ?? null)) {
-            $templatePath = $options['templatePath'];
-        }
+        return GeneralUtility::getFileAbsFileName(self::DEFAULT_TEMPLATE_PATH);
+    }
 
-        // Priority 5. Use path from ExtConf of glossary2
-        if ($templatePath === '') {
-            $templatePath = $this->extConf->getTemplatePath();
-        }
+    /**
+     * @param array<string, mixed> $options
+     * @return list<string>
+     */
+    private function getTemplatePathCandidates(array $options, ServerRequestInterface $request): array
+    {
+        $candidates = [
+            // Priority 1. Use path from site settings of glossary2
+            $this->getTemplatePathFromSiteSettings($request),
+            // Priority 2 and 3. Use path from TypoScript of glossary2
+            ...$this->getTemplatePathsFromTypoScript($options, $request),
+            // Priority 4. Use path of foreign extension
+            is_string($options['templatePath'] ?? null) ? trim($options['templatePath']) : '',
+            // Priority 5. Use path from ExtConf of glossary2
+            $this->extConf->getTemplatePath(),
+        ];
 
-        return GeneralUtility::getFileAbsFileName($templatePath);
+        return array_values(array_unique(array_filter($candidates, static fn(string $path): bool => $path !== '')));
     }
 
     private function getTemplatePathFromSiteSettings(ServerRequestInterface $request): string
@@ -363,24 +384,25 @@ final readonly class GlossaryService
      * plugin.tx_glossary2.settings.templatePath = EXT:site_package/.../Glossary2.html
      *
      * @param array<string, mixed> $options
+     * @return list<string>
      */
-    private function getTemplatePathFromTypoScript(array $options, ServerRequestInterface $request): string
+    private function getTemplatePathsFromTypoScript(array $options, ServerRequestInterface $request): array
     {
         $templatePath = $this->getGlossary2Settings($request)['templatePath'] ?? '';
         if (is_string($templatePath)) {
-            return $templatePath === '0' ? '' : $templatePath;
+            return $templatePath === '0' ? [] : [trim($templatePath)];
         }
 
         if (!is_array($templatePath)) {
-            return '';
+            return [];
         }
 
         $extKey = GeneralUtility::camelCaseToLowerCaseUnderscored((string)($options['extensionName'] ?? 'glossary2'));
-        if (is_string($templatePath[$extKey] ?? null) && $templatePath[$extKey] !== '') {
-            return $templatePath[$extKey];
-        }
 
-        return is_string($templatePath['default'] ?? null) ? $templatePath['default'] : '';
+        return [
+            is_string($templatePath[$extKey] ?? null) ? trim($templatePath[$extKey]) : '',
+            is_string($templatePath['default'] ?? null) ? trim($templatePath['default']) : '',
+        ];
     }
 
     /**
@@ -395,10 +417,20 @@ final readonly class GlossaryService
     {
         $frontendTypoScript = $request->getAttribute('frontend.typoscript');
         if (!$frontendTypoScript instanceof FrontendTypoScript) {
+            $this->logger->warning(
+                'The request does not contain frontend TypoScript. TypoScript settings of glossary2 are ignored.',
+            );
+
             return [];
         }
 
         $pluginSetup = $frontendTypoScript->getSetupArray()['plugin.'] ?? [];
+        if (!isset($pluginSetup['tx_glossary2.']['settings.'])) {
+            $this->logger->warning(
+                'TypoScript plugin.tx_glossary2.settings not found. Missing static template or site set of glossary2?',
+            );
+        }
+
         $settings = $this->typoScriptService->convertTypoScriptArrayToPlainArray(
             $pluginSetup['tx_glossary2.']['settings.'] ?? [],
         );

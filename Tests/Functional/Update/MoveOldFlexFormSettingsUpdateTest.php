@@ -13,6 +13,9 @@ namespace JWeiland\Glossary2\Tests\Functional\Update;
 
 use JWeiland\Glossary2\Update\MoveOldFlexFormSettingsUpdate;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\MockObject\MockObject;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
@@ -76,6 +79,23 @@ final class MoveOldFlexFormSettingsUpdateTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function updateNecessaryLogsFlexFormWhichCanNotBeParsed(): void
+    {
+        $logger = $this->createLoggerMock();
+        $logger
+            ->expects($this->atLeastOnce())
+            ->method('warning')
+            ->with(
+                self::stringContains('could not be parsed'),
+                self::callback(static fn(array $context): bool => $context['uid'] === 1),
+            );
+
+        $this->insertContentElement(1, 'glossary2_glossary', '<T3FlexForms><data>');
+
+        self::assertFalse($this->getSubject($logger)->updateNecessary());
+    }
+
+    #[Test]
     public function executeUpdateMigratesOutdatedFlexForm(): void
     {
         $this->insertContentElement(1, 'glossary2_glossary', self::FLEXFORM_WITH_SCA);
@@ -110,10 +130,16 @@ final class MoveOldFlexFormSettingsUpdateTest extends FunctionalTestCase
         );
     }
 
-    private function getSubject(): MoveOldFlexFormSettingsUpdate
+    private function createLoggerMock(): LoggerInterface&MockObject
+    {
+        return $this->createMock(LoggerInterface::class);
+    }
+
+    private function getSubject(?LoggerInterface $logger = null): MoveOldFlexFormSettingsUpdate
     {
         return new MoveOldFlexFormSettingsUpdate(
             GeneralUtility::makeInstance(ConnectionPool::class),
+            $logger ?? new NullLogger(),
         );
     }
 

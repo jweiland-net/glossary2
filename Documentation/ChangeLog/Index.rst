@@ -21,11 +21,34 @@ Version 8.0.0
 *   [TASK] Add ``translationSource`` to ``ctrl`` section of glossary TCA
 *   [TASK] Remove redundant ``format: datetime`` from ``starttime`` and ``endtime`` TCA fields
 *   [TASK] Move ``allowLanguageSynchronization`` for ``images`` field from ``appearance.behaviour`` to ``behaviour``
-*   [TASK] Replace deprecated ``ExtensionManagementUtility::addPiFlexFormValue()`` with direct ``columnsOverrides`` assignment
+*   [TASK] Pass the FlexForm as seventh argument of ``ExtensionUtility::registerPlugin()``
 *   [TASK] Remove obsolete ``internal_type: db`` from FlexForm page selector fields
 *   [TASK] Remove obsolete ``if (!defined('TYPO3'))`` guards from TCA override files
 *   [REFACTOR] Apply Rector fixes: privatize final class properties and methods, use ``readonly`` where applicable
 *   [REFACTOR] Convert anonymous ``is_numeric`` closure to first-class callable syntax
+*   [!!!][TASK] Merge release 7.1.0 for TYPO3 13 into the TYPO3 14 version: portable first letter SQL, category filter
+    in the A-Z navigation, settable first letters in ``PostProcessFirstLettersEvent``, generic types in
+    ``GlossaryService``, repaired static template and site set, at least one item per page
+*   [!!!][TASK] ``GlossaryService`` is ``final readonly`` and stateless, requires ``$options`` and the request in
+    ``buildGlossary()`` and a PSR-3 logger in its constructor
+*   [TASK] Require ``typo3/cms-core``, ``cms-extbase``, ``cms-fluid`` and ``cms-frontend`` in ``^14.3``, drop
+    ``typo3/cms-install`` and the development dependency ``phpstan/phpdoc-parser``
+*   [TASK] Use translation domains (``glossary2.db:``, ``glossary2.flex_forms:``, ``core.tca:``) in TCA, FlexForm
+    and plugin registration
+*   [TASK] Extend functional tests with real assertions, tests of the frontend requests of the controller, the plugin
+    preview and the upgrade wizards
+*   [BUGFIX] Do not render non-existing template paths. Site settings, TypoScript, options and extension
+    configuration are checked in this order and invalid paths are logged
+*   [BUGFIX] Respond with 404 for unknown or hidden glossary records in the detail view instead of an error
+*   [BUGFIX] Ignore invalid ``letter`` arguments in the list view and show a translated flash message
+*   [BUGFIX] Validate the letter strictly (no trailing line break) before using it in a LIKE constraint
+*   [BUGFIX] Remove ``f:format.raw`` from the A-Z navigation template to escape the letters
+*   [BUGFIX] Return an empty page title instead of an error if the page title provider has no request
+*   [TASK] Log failures of upgrade wizards and missing TypoScript or frontend TypoScript of glossary2
+*   [TASK] Show a warning in the backend preview of the plugin if no starting point is selected
+
+See :ref:`upgrade-8-0-0` for the required upgrade steps.
+
 ..  _changelog-7-1-0:
 
 Version 7.1.0

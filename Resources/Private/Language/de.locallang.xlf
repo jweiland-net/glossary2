@@ -34,6 +34,15 @@
         <target>Bilder</target>
       </trans-unit>
 
+      <trans-unit id="flashMessage.invalidLetter.title">
+        <source>Invalid letter</source>
+        <target>Ungültiger Buchstabe</target>
+      </trans-unit>
+      <trans-unit id="flashMessage.invalidLetter.message">
+        <source>The requested letter is not valid. All glossary entries are shown instead.</source>
+        <target>Der angeforderte Buchstabe ist ungültig. Stattdessen werden alle Glossareinträge angezeigt.</target>
+      </trans-unit>
+
       <trans-unit id="pageBrowser.first">
         <source>First</source>
         <target>Erste</target>

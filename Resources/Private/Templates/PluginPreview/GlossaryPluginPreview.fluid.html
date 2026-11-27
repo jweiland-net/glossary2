@@ -5,6 +5,12 @@
 
 <f:variable name="path" value="sDEF/settings"/>
 <f:variable name="ll" value="glossary2.db:"/>
+<f:if condition="!{record.pages}">
+    <f:be.infobox state="{f:constant(name: 'TYPO3\CMS\Core\Type\ContextualFeedbackSeverity::WARNING')}"
+                  title="{f:translate(key: 'glossary2.db:plugin.preview.noStartingPoint.title')}">
+        <f:translate key="{ll}plugin.preview.noStartingPoint.message"/>
+    </f:be.infobox>
+</f:if>
 <table class="table">
     <thead>
     <tr>

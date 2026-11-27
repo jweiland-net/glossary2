@@ -14,9 +14,9 @@ use TYPO3\CMS\Extbase\Utility\ExtensionUtility;
 $pluginSignature = ExtensionUtility::registerPlugin(
     'glossary2',
     'Glossary',
-    'LLL:EXT:glossary2/Resources/Private/Language/locallang_db.xlf:plugin.glossary.title',
+    'glossary2.db:plugin.glossary.title',
     'ext-glossary2-wizard-icon',
     'plugins',
-    'LLL:EXT:glossary2/Resources/Private/Language/locallang_db.xlf:plugin.glossary.description',
+    'glossary2.db:plugin.glossary.description',
     'FILE:EXT:glossary2/Configuration/FlexForms/Glossary.xml',
 );

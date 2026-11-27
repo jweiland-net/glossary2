@@ -78,6 +78,18 @@
         <source>Page not configured</source>
         <target>Seite nicht konfiguriert</target>
       </trans-unit>
+      <trans-unit id="plugin.preview.noStartingPoint.title">
+        <source>No starting point selected</source>
+        <target>Kein Startpunkt ausgewählt</target>
+      </trans-unit>
+      <trans-unit id="plugin.preview.noStartingPoint.message">
+        <source>Select the folder with the glossary records as starting point of the plugin. Without starting point
+          and without a storage page configured by TypoScript or site settings no glossary entries are found.
+        </source>
+        <target>Wählen Sie den Ordner mit den Glossareinträgen als Startpunkt des Plugins aus. Ohne Startpunkt und ohne
+          eine per TypoScript oder Site-Einstellungen konfigurierte Speicherseite werden keine Glossareinträge gefunden.
+        </target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

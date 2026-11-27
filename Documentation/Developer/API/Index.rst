@@ -113,7 +113,7 @@ settings of glossary2 (`plugin.tx_glossary2.settings.templatePath`).
 Use `f:format.raw()` in Fluid Template:
 
 ..  code-block:: html
-    :caption: EXT:my_extension/Resources/Private/Templates/My/List.html
+    :caption: EXT:my_extension/Resources/Private/Templates/My/List.fluid.html
 
     {glossar -> f:format.raw()}
 
@@ -133,7 +133,7 @@ If you want, you can configure our API with the required `options` argument (pas
             $this->myRepository->getQueryResultToFindAllEntries(),
             [
                 'settings' => $this->settings,
-                'templatePath' => 'EXT:myext/Resources/Private/Templates/Glossary.html',
+                'templatePath' => 'EXT:myext/Resources/Private/Templates/Glossary.fluid.html',
             ],
             $this->request,
         ),
@@ -147,7 +147,7 @@ If you want, you can configure our API with the required `options` argument (pas
 ..  confval:: templatePath
     :name: glossary-api-option-templatePath
     :type: string
-    :default: EXT:glossary2/Resources/Private/Templates/Glossary.html
+    :default: EXT:glossary2/Resources/Private/Templates/Glossary.fluid.html
 
     All rendering of the Glossary is in one file. There is no configuration for
     partial-, template- nor for layoutRootPaths.

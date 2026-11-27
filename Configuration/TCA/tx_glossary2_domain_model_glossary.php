@@ -10,7 +10,7 @@ declare(strict_types=1);
  */
 return [
     'ctrl' => [
-        'title' => 'LLL:EXT:glossary2/Resources/Private/Language/locallang_db.xlf:tx_glossary2_domain_model_glossary',
+        'title' => 'glossary2.db:tx_glossary2_domain_model_glossary',
         'label' => 'title',
         'tstamp' => 'tstamp',
         'crdate' => 'crdate',
@@ -45,14 +45,14 @@ return [
     'columns' => [
         'title' => [
             'exclude' => true,
-            'label' => 'LLL:EXT:glossary2/Resources/Private/Language/locallang_db.xlf:tx_glossary2_domain_model_glossary.title',
+            'label' => 'glossary2.db:tx_glossary2_domain_model_glossary.title',
             'config' => [
                 'type' => 'input',
                 'size' => 30,
             ],
         ],
         'path_segment' => [
-            'label' => 'LLL:EXT:glossary2/Resources/Private/Language/locallang_db.xlf:tx_glossary2_domain_model_glossary.path_segment',
+            'label' => 'glossary2.db:tx_glossary2_domain_model_glossary.path_segment',
             'displayCond' => 'VERSION:IS:false',
             'config' => [
                 'type' => 'slug',
@@ -72,7 +72,7 @@ return [
         ],
         'description' => [
             'exclude' => true,
-            'label' => 'LLL:EXT:glossary2/Resources/Private/Language/locallang_db.xlf:tx_glossary2_domain_model_glossary.description',
+            'label' => 'glossary2.db:tx_glossary2_domain_model_glossary.description',
             'config' => [
                 'type' => 'text',
                 'cols' => 40,
@@ -83,7 +83,7 @@ return [
         ],
         'images' => [
             'exclude' => true,
-            'label' => 'LLL:EXT:glossary2/Resources/Private/Language/locallang_db.xlf:tx_glossary2_domain_model_glossary.images',
+            'label' => 'glossary2.db:tx_glossary2_domain_model_glossary.images',
             'config' => [
                 'type' => 'file',
                 'minitems' => 0,
@@ -93,7 +93,7 @@ return [
                     'allowLanguageSynchronization' => true,
                 ],
                 'appearance' => [
-                    'createNewRelationLinkTitle' => 'LLL:EXT:glossary2/Resources/Private/Language/locallang_db.xlf:tx_glossary2_domain_model_glossary.images.add',
+                    'createNewRelationLinkTitle' => 'glossary2.db:tx_glossary2_domain_model_glossary.images.add',
                     'showPossibleLocalizationRecords' => true,
                     'showAllLocalizationLink' => true,
                     'showSynchronizationLink' => true,
@@ -101,7 +101,7 @@ return [
             ],
         ],
         'categories' => [
-            'label' => 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_category.categories',
+            'label' => 'core.tca:sys_category.categories',
             'config' => [
                 'type' => 'category',
             ],
