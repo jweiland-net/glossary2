@@ -46,8 +46,11 @@ final class Glossary2PageTitleProvider extends AbstractPageTitleProvider
      */
     private function getValidPluginArguments(): ?array
     {
-        $gp = $this->getPluginArgumentsFromRequest($this->request);
+        if (!isset($this->request)) {
+            return null;
+        }
 
+        $gp = $this->getPluginArgumentsFromRequest($this->request);
         if (is_array($gp) && $this->isValidRequest($gp)) {
             return $gp;
         }
@@ -71,14 +74,14 @@ final class Glossary2PageTitleProvider extends AbstractPageTitleProvider
     }
 
     /**
-     * @return string|array<string, mixed>|bool|null
+     * @return string|array<string, mixed>|null
      */
-    private function getPluginArgumentsFromRequest(ServerRequestInterface $requestObject): string|array|bool|null
+    private function getPluginArgumentsFromRequest(ServerRequestInterface $requestObject): string|array|null
     {
         $queryParams = $requestObject->getQueryParams();
 
         return ArrayUtility::isValidPath($queryParams, 'tx_glossary2_glossary')
             ? ArrayUtility::getValueByPath($queryParams, 'tx_glossary2_glossary')
-            : false;
+            : null;
     }
 }

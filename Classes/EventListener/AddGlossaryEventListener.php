@@ -16,6 +16,7 @@ use JWeiland\Glossary2\Event\PostProcessFluidVariablesEvent;
 use JWeiland\Glossary2\Service\GlossaryService;
 use TYPO3\CMS\Core\Attribute\AsEventListener;
 use TYPO3\CMS\Core\Utility\ArrayUtility;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 #[AsEventListener(
     identifier: 'glossary2/add-glossary-event-listener',
@@ -43,7 +44,13 @@ final readonly class AddGlossaryEventListener extends AbstractControllerEventLis
             $event->addFluidVariable(
                 'glossary',
                 $this->glossaryService->buildGlossary(
-                    $this->glossaryRepository->getExtbaseQueryForGlossary(),
+                    $this->glossaryRepository->getExtbaseQueryForGlossary(
+                        GeneralUtility::intExplode(
+                            ',',
+                            (string)($event->getSettings()['categories'] ?? ''),
+                            true,
+                        ),
+                    ),
                     $this->getOptions($event),
                     $event->getRequest(),
                 ),

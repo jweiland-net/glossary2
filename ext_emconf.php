@@ -19,6 +19,7 @@ $EM_CONF[$_EXTKEY] = [
     'constraints' => [
         'depends' => [
             'typo3' => '14.3.0-14.3.99',
+            'php' => '8.2.0-8.5.99',
         ],
         'conflicts' => [
         ],

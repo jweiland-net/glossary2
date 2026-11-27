@@ -56,26 +56,9 @@ final readonly class MoveOldFlexFormSettingsUpdate implements UpgradeWizardInter
     public function updateNecessary(): bool
     {
         foreach ($this->getTtContentRecordsWithOutdatedFlexForm() as $record) {
-            $valueFromDatabase = (string)$record['pi_flexform'] !== '' ? GeneralUtility::xml2array($record['pi_flexform']) : [];
-            if (!is_array($valueFromDatabase)) {
-                continue;
-            }
-            if (in_array($valueFromDatabase, ['', '0', []], true)) {
-                continue;
-            }
-
-            if (array_key_exists('sDEFAULT', $valueFromDatabase['data'])) {
+            if ($this->isFlexFormOutdated($this->getFlexFormArray($record))) {
                 return true;
             }
-
-            return array_key_exists(
-                'switchableControllerActions',
-                $valueFromDatabase['data']['sDEF']['lDEF'] ?? [],
-            )
-                || array_key_exists(
-                    'switchableControllerActions',
-                    $valueFromDatabase['data']['sDEFAULT']['lDEF'] ?? [],
-                );
         }
 
         return false;
@@ -97,42 +80,15 @@ final readonly class MoveOldFlexFormSettingsUpdate implements UpgradeWizardInter
     public function executeUpdate(): bool
     {
         foreach ($this->getTtContentRecordsWithOutdatedFlexForm() as $record) {
-            $valueFromDatabase = (string)$record['pi_flexform'] !== ''
-                ? GeneralUtility::xml2array($record['pi_flexform'])
-                : [];
-            if (!is_array($valueFromDatabase)) {
-                continue;
-            }
-            if (in_array($valueFromDatabase, ['', '0', []], true)) {
+            $valueFromDatabase = $this->getFlexFormArray($record);
+            if (!$this->isFlexFormOutdated($valueFromDatabase)) {
                 continue;
             }
 
-            $this->moveSheetDefaultToDef($valueFromDatabase);
-
-            // Move SCA to new field showGlossar
-            if (!array_key_exists('settings.showGlossar', $valueFromDatabase['data']['sDEF']['lDEF'])) {
-                if ($valueFromDatabase['data']['sDEF']['lDEF']['switchableControllerActions']['vDEF']) {
-                    // if set, SCA is not default. It was set to showWithoutGlossar. So set to 0
-                    $valueFromDatabase['data']['sDEF']['lDEF']['settings.showGlossar']['vDEF'] = '0';
-                } else {
-                    // if not set, SCA is default. A-Z links should be shown. So set to 1
-                    $valueFromDatabase['data']['sDEF']['lDEF']['settings.showGlossar']['vDEF'] = '1';
-                }
-            }
-            unset($valueFromDatabase['data']['sDEF']['lDEF']['switchableControllerActions']);
-
-            // Add showAllLink field, if not already done
-            if (!array_key_exists('settings.showAllLink', $valueFromDatabase['data']['sDEF']['lDEF'])) {
-                // To be backwards compatible, we have to deactivate that option for all existing records.
-                // But it is ON by default for new records.
-                $valueFromDatabase['data']['sDEF']['lDEF']['settings.showAllLink']['vDEF'] = '0';
-            }
-
-            $connection = $this->connectionPool->getConnectionForTable('tt_content');
-            $connection->update(
+            $this->connectionPool->getConnectionForTable('tt_content')->update(
                 'tt_content',
                 [
-                    'pi_flexform' => $this->checkValue_flexArray2Xml($valueFromDatabase),
+                    'pi_flexform' => $this->checkValue_flexArray2Xml($this->migrateFlexForm($valueFromDatabase)),
                 ],
                 [
                     'uid' => (int)$record['uid'],
@@ -147,9 +103,36 @@ final readonly class MoveOldFlexFormSettingsUpdate implements UpgradeWizardInter
     }
 
     /**
-     * Get all (incl. deleted/hidden) tt_content records with plugin glossary2_glossary
+     * @param array<string, mixed> $valueFromDatabase
+     * @return array<string, mixed>
+     */
+    private function migrateFlexForm(array $valueFromDatabase): array
+    {
+        $this->moveSheetDefaultToDef($valueFromDatabase);
+
+        // Move SCA to new field showGlossar
+        if (!array_key_exists('settings.showGlossar', $valueFromDatabase['data']['sDEF']['lDEF'] ?? [])) {
+            // If SCA is set, it is not default. It was set to showWithoutGlossar.
+            // If SCA is not set, it is default and A-Z links should be shown.
+            $valueFromDatabase['data']['sDEF']['lDEF']['settings.showGlossar']['vDEF']
+                = ($valueFromDatabase['data']['sDEF']['lDEF']['switchableControllerActions']['vDEF'] ?? '') ? '0' : '1';
+        }
+        unset($valueFromDatabase['data']['sDEF']['lDEF']['switchableControllerActions']);
+
+        // Add showAllLink field, if not already done
+        if (!array_key_exists('settings.showAllLink', $valueFromDatabase['data']['sDEF']['lDEF'] ?? [])) {
+            // To be backwards compatible, we have to deactivate that option for all existing records.
+            // But it is ON by default for new records.
+            $valueFromDatabase['data']['sDEF']['lDEF']['settings.showAllLink']['vDEF'] = '0';
+        }
+
+        return $valueFromDatabase;
+    }
+
+    /**
+     * Get all (incl. hidden) tt_content records with plugin glossary2_glossary.
      *
-     * @return array<int, mixed>
+     * @return array<int, array<string, mixed>>
      * @throws Exception
      */
     private function getTtContentRecordsWithOutdatedFlexForm(): array
@@ -171,6 +154,35 @@ final readonly class MoveOldFlexFormSettingsUpdate implements UpgradeWizardInter
             )
             ->executeQuery()
             ->fetchAllAssociative();
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     * @return array<string, mixed>
+     */
+    private function getFlexFormArray(array $record): array
+    {
+        $flexForm = (string)($record['pi_flexform'] ?? '') !== ''
+            ? GeneralUtility::xml2array((string)$record['pi_flexform'])
+            : [];
+
+        return is_array($flexForm) ? $flexForm : [];
+    }
+
+    /**
+     * FlexForm is outdated, if it still uses the sheet "sDEFAULT" or the
+     * field "switchableControllerActions"
+     *
+     * @param array<string, mixed> $flexForm
+     */
+    private function isFlexFormOutdated(array $flexForm): bool
+    {
+        if (!is_array($flexForm['data'] ?? null)) {
+            return false;
+        }
+
+        return array_key_exists('sDEFAULT', $flexForm['data'])
+            || array_key_exists('switchableControllerActions', $flexForm['data']['sDEF']['lDEF'] ?? []);
     }
 
     /**

@@ -15,6 +15,7 @@ use JWeiland\Glossary2\Domain\Model\Glossary;
 use JWeiland\Glossary2\Event\ModifyQueryOfSearchGlossariesEvent;
 use Psr\EventDispatcher\EventDispatcherInterface as EventDispatcher;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
+use TYPO3\CMS\Extbase\Persistence\Exception\InvalidQueryException;
 use TYPO3\CMS\Extbase\Persistence\QueryInterface;
 use TYPO3\CMS\Extbase\Persistence\QueryResultInterface;
 use TYPO3\CMS\Extbase\Persistence\Repository;
@@ -81,10 +82,10 @@ class GlossaryRepository extends Repository
     /**
      * Prepare an Extbase QueryResult for GlossaryService (A-Z navigation)
      *
-     * @param array $categories
+     * @param int[] $categories
+     * @return QueryResultInterface<int, Glossary>
      * @throws InvalidQueryException
      */
-    /** @phpstan-ignore-next-line */
     public function getExtbaseQueryForGlossary(array $categories = []): QueryResultInterface
     {
         $query = $this->createQuery();

@@ -16,7 +16,7 @@ use JWeiland\Glossary2\Event\ControllerActionEventInterface;
 /**
  * Abstract EventListener just for action controllers.
  */
-readonly class AbstractControllerEventListener
+abstract readonly class AbstractControllerEventListener
 {
     /**
      * Only execute this EventListener if controller and action matches

@@ -18,7 +18,7 @@ ExtensionUtility::configurePlugin(
     'Glossary2',
     'Glossary',
     [
-        GlossaryController::class => 'list, listWithoutGlossar, show',
+        GlossaryController::class => 'list, show',
     ],
     [],
 );

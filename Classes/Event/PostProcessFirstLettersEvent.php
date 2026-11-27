@@ -11,21 +11,19 @@ declare(strict_types=1);
 
 namespace JWeiland\Glossary2\Event;
 
-/**
- * This is an event that allows post-processing of the first letters.
- * This class is designed to handle a collection of first letters, providing
- * mechanisms to manipulate or retrieve them as needed in the context of
- * post-processing operations.
+/*
+ * Use this event, if you want to add or remove first letters, which were
+ * found in the database, before the A-Z navigation is built.
  */
 final class PostProcessFirstLettersEvent
 {
     /**
-     * @param array<string> $firstLetters
+     * @param array<int, string> $firstLetters
      */
     public function __construct(private array $firstLetters) {}
 
     /**
-     * @return array<string, mixed>
+     * @return array<int, string>
      */
     public function getFirstLetters(): array
     {
@@ -33,7 +31,7 @@ final class PostProcessFirstLettersEvent
     }
 
     /**
-     * @param array<string, mixed> $firstLetters
+     * @param array<int, string> $firstLetters
      */
     public function setFirstLetters(array $firstLetters): void
     {

@@ -24,7 +24,7 @@ use TYPO3\CMS\Extbase\Pagination\QueryResultPaginator;
 )]
 final readonly class AddPaginatorEventListener extends AbstractControllerEventListener
 {
-    private const DEFAULT_ITEMS_PER_PAGE = 15;
+    private const DEFAULT_ITEMS_PER_PAGE = 10;
     private const FLUID_VARIABLE = 'glossaries';
     private const FALLBACK_PAGINATION = SimplePagination::class;
 
@@ -66,7 +66,11 @@ final readonly class AddPaginatorEventListener extends AbstractControllerEventLi
 
     private function getItemsPerPage(PostProcessFluidVariablesEvent $event): int
     {
-        return (int)($event->getSettings()['pageBrowser']['itemsPerPage'] ?? self::DEFAULT_ITEMS_PER_PAGE);
+        // QueryResultPaginator requires at least one item per page
+        return MathUtility::forceIntegerInRange(
+            (int)($event->getSettings()['pageBrowser']['itemsPerPage'] ?? self::DEFAULT_ITEMS_PER_PAGE),
+            1,
+        );
     }
 
     private function getPagination(

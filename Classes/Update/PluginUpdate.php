@@ -15,7 +15,7 @@ use TYPO3\CMS\Core\Attribute\UpgradeWizard;
 use TYPO3\CMS\Core\Upgrades\AbstractListTypeToCTypeUpdate;
 
 /**
- * Updater to fill empty slug columns of glossary records
+ * Migrates plugins of glossary2 from list_type to CType
  */
 #[UpgradeWizard('glossaryPluginUpdate')]
 final class PluginUpdate extends AbstractListTypeToCTypeUpdate

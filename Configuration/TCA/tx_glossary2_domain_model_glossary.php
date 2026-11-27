@@ -101,7 +101,7 @@ return [
             ],
         ],
         'categories' => [
-            'exclude' => true,
+            'label' => 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_category.categories',
             'config' => [
                 'type' => 'category',
             ],

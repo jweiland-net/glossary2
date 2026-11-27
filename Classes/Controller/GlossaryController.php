@@ -20,7 +20,6 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Extbase\Attribute as Extbase;
 use TYPO3\CMS\Extbase\Mvc\Controller\ActionController;
 use TYPO3\CMS\Frontend\ContentObject\ContentObjectRenderer;
-use TYPO3Fluid\Fluid\View\ViewInterface;
 
 /**
  * Main controller of glossary2 to list and show glossary records
@@ -28,8 +27,8 @@ use TYPO3Fluid\Fluid\View\ViewInterface;
 class GlossaryController extends ActionController
 {
     public function __construct(
-        protected GlossaryRepository $glossaryRepository,
-        protected GlossaryService $glossaryService,
+        protected readonly GlossaryRepository $glossaryRepository,
+        protected readonly GlossaryService $glossaryService,
     ) {}
 
     public function initializeAction(): void
@@ -41,11 +40,6 @@ class GlossaryController extends ActionController
         }
     }
 
-    protected function initializeView(ViewInterface $view): void
-    {
-        $this->view->assign('data', $this->getContentObjectData());
-    }
-
     /**
      * @param string $letter Show only records starting with this letter
      */
@@ -55,7 +49,7 @@ class GlossaryController extends ActionController
         $this->postProcessAndAssignFluidVariables([
             'letter' => $letter,
             'glossaries' => $this->glossaryRepository->searchGlossaries(
-                GeneralUtility::intExplode(',', $this->settings['categories'], true),
+                GeneralUtility::intExplode(',', (string)($this->settings['categories'] ?? ''), true),
                 $letter,
             ),
         ]);
@@ -85,6 +79,7 @@ class GlossaryController extends ActionController
             ),
         );
 
+        $this->view->assign('data', $this->getContentObjectData());
         $this->view->assignMultiple($event->getFluidVariables());
     }
 
@@ -94,7 +89,7 @@ class GlossaryController extends ActionController
     protected function getContentObjectData(): array
     {
         $contentObjectRenderer = $this->request->getAttribute('currentContentObject');
-        if ($contentObjectRenderer instanceof ContentObjectRenderer && is_array($contentObjectRenderer->data)) {
+        if ($contentObjectRenderer instanceof ContentObjectRenderer) {
             return $contentObjectRenderer->data;
         }
 

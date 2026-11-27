@@ -6,7 +6,9 @@ services:
 
   JWeiland\Glossary2\:
     resource: '../Classes/*'
-    exclude: '../Classes/Domain/Model/*'
+    exclude:
+      - '../Classes/Domain/Model/*'
+      - '../Classes/Event/*'
 
   JWeiland\Glossary2\Helper\CharsetHelper:
     public: true
