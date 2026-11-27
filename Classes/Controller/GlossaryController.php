@@ -41,10 +41,7 @@ class GlossaryController extends ActionController
         }
     }
 
-    /**
-     * @param ViewInterface $view
-     */
-    protected function initializeView($view): void
+    protected function initializeView(ViewInterface $view): void
     {
         $this->view->assign('data', $this->getContentObjectData());
     }

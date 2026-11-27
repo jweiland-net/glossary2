@@ -166,10 +166,6 @@ final readonly class MoveOldFlexFormSettingsUpdate implements UpgradeWizardInter
             ->andWhere(
                 $queryBuilder->expr()->eq(
                     'CType',
-                    $queryBuilder->createNamedParameter('list'),
-                ),
-                $queryBuilder->expr()->eq(
-                    'list_type',
                     $queryBuilder->createNamedParameter('glossary2_glossary'),
                 ),
             )
