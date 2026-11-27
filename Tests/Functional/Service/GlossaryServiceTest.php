@@ -484,6 +484,27 @@ class GlossaryServiceTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function buildGlossaryLogsNotInitializedTypoScriptSetup(): void
+    {
+        $logger = $this->createLoggerMock();
+        $logger
+            ->expects($this->once())
+            ->method('warning')
+            ->with(self::stringContains('TypoScript setup of the request is not initialized'));
+
+        // Without setSetupArray() the setup array is not initialized, like in cached frontend scope
+        $frontendTypoScript = new FrontendTypoScript(new RootNode(), [], [], []);
+
+        $content = $this->getSubject($logger)->buildGlossary(
+            $this->getQueryBuilder(),
+            ['templatePath' => self::JSON_TEMPLATE],
+            $this->getExtbaseRequest()->withAttribute('frontend.typoscript', $frontendTypoScript),
+        );
+
+        self::assertNotSame('', $content);
+    }
+
+    #[Test]
     public function buildGlossaryLogsMissingTypoScriptOfGlossary2(): void
     {
         $logger = $this->createLoggerMock();

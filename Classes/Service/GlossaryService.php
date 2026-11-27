@@ -424,7 +424,17 @@ final readonly class GlossaryService
             return [];
         }
 
-        $pluginSetup = $frontendTypoScript->getSetupArray()['plugin.'] ?? [];
+        try {
+            $pluginSetup = $frontendTypoScript->getSetupArray()['plugin.'] ?? [];
+        } catch (\RuntimeException) {
+            // The setup array is not initialized in cached frontend scope
+            $this->logger->warning(
+                'The TypoScript setup of the request is not initialized. TypoScript settings of glossary2 are ignored.',
+            );
+
+            return [];
+        }
+
         if (!isset($pluginSetup['tx_glossary2.']['settings.'])) {
             $this->logger->warning(
                 'TypoScript plugin.tx_glossary2.settings not found. Missing static template or site set of glossary2?',

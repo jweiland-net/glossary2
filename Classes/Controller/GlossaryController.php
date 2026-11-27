@@ -63,7 +63,7 @@ class GlossaryController extends ActionController
 
     public function showAction(?Glossary $glossary = null): ResponseInterface
     {
-        if ($glossary === null) {
+        if (!$glossary instanceof Glossary) {
             throw $this->createPageNotFoundException();
         }
 
