@@ -16,10 +16,13 @@ use JWeiland\Glossary2\Domain\Repository\GlossaryRepository;
 use JWeiland\Glossary2\Event\PostProcessFluidVariablesEvent;
 use JWeiland\Glossary2\Service\GlossaryService;
 use Psr\Http\Message\ResponseInterface;
+use TYPO3\CMS\Core\Http\PropagateResponseException;
+use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
-use TYPO3\CMS\Extbase\Annotation as Extbase;
 use TYPO3\CMS\Extbase\Mvc\Controller\ActionController;
+use TYPO3\CMS\Extbase\Utility\LocalizationUtility;
 use TYPO3\CMS\Frontend\ContentObject\ContentObjectRenderer;
+use TYPO3\CMS\Frontend\Controller\ErrorController;
 
 /**
  * Main controller of glossary2 to list and show glossary records
@@ -29,6 +32,7 @@ class GlossaryController extends ActionController
     public function __construct(
         protected readonly GlossaryRepository $glossaryRepository,
         protected readonly GlossaryService $glossaryService,
+        protected readonly ErrorController $errorController,
     ) {}
 
     public function initializeAction(): void
@@ -43,9 +47,10 @@ class GlossaryController extends ActionController
     /**
      * @param string $letter Show only records starting with this letter
      */
-    #[Extbase\Validate(['validator' => 'StringLength', 'options' => ['minimum' => 1, 'maximum' => 3], 'param' => 'letter'])]
     public function listAction(string $letter = ''): ResponseInterface
     {
+        $letter = $this->getValidLetter($letter);
+
         $this->postProcessAndAssignFluidVariables([
             'letter' => $letter,
             'glossaries' => $this->glossaryRepository->searchGlossaries(
@@ -56,13 +61,66 @@ class GlossaryController extends ActionController
         return $this->htmlResponse();
     }
 
-    public function showAction(Glossary $glossary): ResponseInterface
+    public function showAction(?Glossary $glossary = null): ResponseInterface
     {
+        if (!$glossary instanceof Glossary) {
+            throw $this->createPageNotFoundException();
+        }
+
         $this->postProcessAndAssignFluidVariables([
             'glossary' => $glossary,
             'letter' => $glossary->getSanitizedFirstLetterOfTitle(),
         ]);
         return $this->htmlResponse();
+    }
+
+    /**
+     * An unknown, hidden or deleted glossary record fails the mapping of the argument of the show action.
+     * Visitors of such links get a 404 instead of an error message.
+     */
+    protected function errorAction(): ResponseInterface
+    {
+        if ($this->request->getControllerActionName() === 'show') {
+            throw $this->createPageNotFoundException();
+        }
+
+        return parent::errorAction();
+    }
+
+    /**
+     * Invalid letters are ignored (all records will be shown), but the visitor gets informed about it.
+     */
+    private function getValidLetter(string $letter): string
+    {
+        $letter = mb_strtolower(trim($letter));
+        if ($letter === '' || $this->glossaryRepository->isValidLetter($letter)) {
+            return $letter;
+        }
+
+        $this->addFlashMessage(
+            $this->translate('flashMessage.invalidLetter.message'),
+            $this->translate('flashMessage.invalidLetter.title'),
+            ContextualFeedbackSeverity::WARNING,
+            false,
+        );
+
+        return '';
+    }
+
+    private function translate(string $key): string
+    {
+        return LocalizationUtility::translate($key, 'glossary2', request: $this->request) ?? $key;
+    }
+
+    private function createPageNotFoundException(): PropagateResponseException
+    {
+        return new PropagateResponseException(
+            $this->errorController->pageNotFoundAction(
+                $this->request,
+                'The requested glossary entry does not exist.',
+            ),
+            1764255000,
+        );
     }
 
     /**
@@ -88,12 +146,11 @@ class GlossaryController extends ActionController
      */
     protected function getContentObjectData(): array
     {
-        $data = [];
         $contentObjectRenderer = $this->request->getAttribute('currentContentObject');
-        if ($contentObjectRenderer instanceof ContentObjectRenderer && is_array($contentObjectRenderer->data)) {
-            $data = $contentObjectRenderer->data;
+        if ($contentObjectRenderer instanceof ContentObjectRenderer) {
+            return $contentObjectRenderer->data;
         }
 
-        return $data;
+        return [];
     }
 }

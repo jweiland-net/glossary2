@@ -17,8 +17,10 @@ use JWeiland\Glossary2\Event\PostProcessFirstLettersEvent;
 use JWeiland\Glossary2\Helper\CharsetHelper;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Log\LoggerInterface;
 use TYPO3\CMS\Core\Database\Query\Expression\CompositeExpression;
 use TYPO3\CMS\Core\Database\Query\QueryBuilder;
+use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\TypoScript\FrontendTypoScript;
 use TYPO3\CMS\Core\TypoScript\TypoScriptService;
 use TYPO3\CMS\Core\Utility\ArrayUtility;
@@ -34,18 +36,22 @@ use TYPO3\CMS\Extbase\Persistence\QueryResultInterface;
 /**
  * Public API to build your glossary (A-Z) for your own Extension
  */
-class GlossaryService
+final readonly class GlossaryService
 {
+    private const DEFAULT_TEMPLATE_PATH = 'EXT:glossary2/Resources/Private/Templates/Glossary.fluid.html';
+
     /**
      * The constructor must not access the request or any request related
      * configuration. This service is injected into foreign repositories,
      * which are also built in CLI context or functional tests.
      */
     public function __construct(
-        protected readonly ExtConf $extConf,
-        protected readonly EventDispatcherInterface $eventDispatcher,
-        private readonly ViewFactoryInterface $viewFactory,
-        private readonly TypoScriptService $typoScriptService,
+        private ExtConf $extConf,
+        private EventDispatcherInterface $eventDispatcher,
+        private ViewFactoryInterface $viewFactory,
+        private CharsetHelper $charsetHelper,
+        private TypoScriptService $typoScriptService,
+        private LoggerInterface $logger,
     ) {}
 
     /**
@@ -56,8 +62,8 @@ class GlossaryService
      */
     public function buildGlossary(
         QueryResultInterface|QueryBuilder $queryBuilder,
-        array $options = [],
-        ?ServerRequestInterface $request = null,
+        array $options,
+        ServerRequestInterface $request,
     ): string {
         $view = $this->getFluidTemplateObject($options, $request);
         $view->assign('glossary', $this->getLinkedGlossary($queryBuilder, $options));
@@ -102,7 +108,7 @@ class GlossaryService
     /**
      * Creates an expression which you can use like that:
      *
-     * $queryBuilder = GeneralUtility::makeInstance(ConnectionPool::class)->getQueryBuilderForTable('my_table');
+     * $queryBuilder = $connectionPool->getQueryBuilderForTable('my_table');
      * $queryBuilder->andWhere($glossary2Service->getLetterConstraintForDoctrineQuery($queryBuilder, 'title', $letter));
      */
     public function getLetterConstraintForDoctrineQuery(
@@ -137,7 +143,7 @@ class GlossaryService
      * @return array<int, array<string, bool|string>>
      * @throws Exception
      */
-    protected function getLinkedGlossary(QueryResultInterface|QueryBuilder $queryBuilder, array $options): array
+    private function getLinkedGlossary(QueryResultInterface|QueryBuilder $queryBuilder, array $options): array
     {
         // These are the available first letters from Database
         $availableLetters = $this->getAvailableLetters($queryBuilder, $options);
@@ -169,7 +175,7 @@ class GlossaryService
      * @return array<int, string>
      * @throws Exception
      */
-    protected function getAvailableLetters(QueryResultInterface|QueryBuilder $queryBuilder, array $options): array
+    private function getAvailableLetters(QueryResultInterface|QueryBuilder $queryBuilder, array $options): array
     {
         $mergeNumbers = (bool)($options['mergeNumbers'] ?? true);
 
@@ -180,9 +186,7 @@ class GlossaryService
             $options['columnAlias'] ?? 'Letter',
         );
 
-        $availableNumbers = array_filter($availableChars, static function ($letter) {
-            return is_numeric($letter);
-        });
+        $availableNumbers = array_filter($availableChars, is_numeric(...));
 
         $availableLetters = array_diff($availableChars, $availableNumbers);
 
@@ -200,7 +204,7 @@ class GlossaryService
      * @return array<int, string>
      * @throws Exception
      */
-    protected function getFirstLettersOfGlossaryRecords(
+    private function getFirstLettersOfGlossaryRecords(
         QueryResultInterface|QueryBuilder $queryBuilder,
         string $column,
         string $columnAlias,
@@ -225,7 +229,7 @@ class GlossaryService
      * @param QueryResultInterface<int, T> $queryResult
      * @return array<string, string>
      */
-    protected function getFirstLettersFromQueryResult(QueryResultInterface $queryResult, string $column): array
+    private function getFirstLettersFromQueryResult(QueryResultInterface $queryResult, string $column): array
     {
         $firstLetters = [];
         $propertyGetter = 'get' . GeneralUtility::underscoredToUpperCamelCase($column);
@@ -247,7 +251,7 @@ class GlossaryService
      * @return array<string, string>
      * @throws Exception
      */
-    protected function getFirstLettersFromQueryBuilder(
+    private function getFirstLettersFromQueryBuilder(
         QueryBuilder $queryBuilder,
         string $column,
         string $columnAlias,
@@ -281,14 +285,12 @@ class GlossaryService
      * @param array<string, string> $firstLetters
      * @return array<int, string>
      */
-    protected function cleanUpFirstLetters(array $firstLetters): array
+    private function cleanUpFirstLetters(array $firstLetters): array
     {
-        // Map special chars like Ä => a
-        $charsetHelper = GeneralUtility::makeInstance(CharsetHelper::class);
-
         $cleanedFirstLetters = [];
         foreach ($firstLetters as $firstLetter) {
-            $cleanedFirstLetter = mb_substr($charsetHelper->sanitize($firstLetter), 0, 1);
+            // Map special chars like Ä => a
+            $cleanedFirstLetter = mb_substr($this->charsetHelper->sanitize($firstLetter), 0, 1);
 
             // Skip all chars which are not numbers or letters. Maybe spaces, tabs, - or others
             if (preg_match('~^[[:alnum:]]$~', $cleanedFirstLetter)) {
@@ -305,7 +307,7 @@ class GlossaryService
     /**
      * @param array<string, mixed> $options
      */
-    protected function getFluidTemplateObject(array $options, ?ServerRequestInterface $request = null): ViewInterface
+    private function getFluidTemplateObject(array $options, ServerRequestInterface $request): ViewInterface
     {
         $viewFactoryData = new ViewFactoryData(
             templatePathAndFilename: $this->getTemplatePath($options, $request),
@@ -316,53 +318,91 @@ class GlossaryService
     }
 
     /**
+     * Returns the absolute path of the first configured template which is allowed and exists.
+     * Paths which are not usable are logged and skipped, so the glossary never renders a non-existing path.
+     *
      * @param array<string, mixed> $options
      */
-    protected function getTemplatePath(array $options, ?ServerRequestInterface $request = null): string
+    private function getTemplatePath(array $options, ServerRequestInterface $request): string
     {
-        // Priority 1 and 2. Use path from TypoScript of glossary2
-        $templatePath = $this->getTemplatePathFromTypoScript($options, $request);
+        foreach ($this->getTemplatePathCandidates($options, $request) as $templatePath) {
+            $absoluteTemplatePath = GeneralUtility::getFileAbsFileName($templatePath);
+            if ($absoluteTemplatePath !== '' && is_file($absoluteTemplatePath)) {
+                return $absoluteTemplatePath;
+            }
 
-        // Priority 3. Use path of foreign extension
-        if ($templatePath === '' && is_string($options['templatePath'] ?? null)) {
-            $templatePath = $options['templatePath'];
+            $this->logger->warning(
+                'Template path "{templatePath}" of glossary2 does not exist or is not allowed. Using next configured path.',
+                ['templatePath' => $templatePath],
+            );
         }
 
-        // Priority 4. Use path from ExtConf of glossary2
-        if ($templatePath === '') {
-            $templatePath = $this->extConf->getTemplatePath();
-        }
-
-        return GeneralUtility::getFileAbsFileName($templatePath);
+        return GeneralUtility::getFileAbsFileName(self::DEFAULT_TEMPLATE_PATH);
     }
 
     /**
-     * Priority 1. Use extKey individual path from TypoScript of glossary2
-     * plugin.tx_glossary2.settings.templatePath.default = EXT:site_package/.../Glossary2.html
-     * plugin.tx_glossary2.settings.templatePath.clubdirectory = EXT:site_package/.../Club.html
-     *
-     * Priority 2. Use path from TypoScript of glossary2
-     * plugin.tx_glossary2.settings.templatePath = EXT:site_package/.../Glossary2.html
-     *
      * @param array<string, mixed> $options
+     * @return list<string>
      */
-    protected function getTemplatePathFromTypoScript(array $options, ?ServerRequestInterface $request): string
+    private function getTemplatePathCandidates(array $options, ServerRequestInterface $request): array
     {
-        $templatePath = $this->getGlossary2Settings($request)['templatePath'] ?? '';
-        if (is_string($templatePath)) {
-            return $templatePath;
-        }
+        $candidates = [
+            // Priority 1. Use path from site settings of glossary2
+            $this->getTemplatePathFromSiteSettings($request),
+            // Priority 2 and 3. Use path from TypoScript of glossary2
+            ...$this->getTemplatePathsFromTypoScript($options, $request),
+            // Priority 4. Use path of foreign extension
+            is_string($options['templatePath'] ?? null) ? trim($options['templatePath']) : '',
+            // Priority 5. Use path from ExtConf of glossary2
+            $this->extConf->getTemplatePath(),
+        ];
 
-        if (!is_array($templatePath)) {
+        return array_values(array_unique(array_filter($candidates, static fn(string $path): bool => $path !== '')));
+    }
+
+    private function getTemplatePathFromSiteSettings(ServerRequestInterface $request): string
+    {
+        $site = $request->getAttribute('site');
+        if (!$site instanceof Site) {
             return '';
         }
 
-        $extKey = GeneralUtility::camelCaseToLowerCaseUnderscored((string)($options['extensionName'] ?? 'glossary2'));
-        if (is_string($templatePath[$extKey] ?? null) && $templatePath[$extKey] !== '') {
-            return $templatePath[$extKey];
+        $siteSettings = $site->getSettings();
+        if (!$siteSettings->has('glossary2.templatePath')) {
+            return '';
         }
 
-        return is_string($templatePath['default'] ?? null) ? $templatePath['default'] : '';
+        return trim((string)$siteSettings->get('glossary2.templatePath'));
+    }
+
+    /**
+     * Priority 2. Use extKey individual path from TypoScript of glossary2
+     * plugin.tx_glossary2.settings.templatePath.default = EXT:site_package/.../Glossary2.html
+     * plugin.tx_glossary2.settings.templatePath.clubdirectory = EXT:site_package/.../Club.html
+     *
+     * Priority 3. Use path from TypoScript of glossary2
+     * plugin.tx_glossary2.settings.templatePath = EXT:site_package/.../Glossary2.html
+     *
+     * @param array<string, mixed> $options
+     * @return list<string>
+     */
+    private function getTemplatePathsFromTypoScript(array $options, ServerRequestInterface $request): array
+    {
+        $templatePath = $this->getGlossary2Settings($request)['templatePath'] ?? '';
+        if (is_string($templatePath)) {
+            return $templatePath === '0' ? [] : [trim($templatePath)];
+        }
+
+        if (!is_array($templatePath)) {
+            return [];
+        }
+
+        $extKey = GeneralUtility::camelCaseToLowerCaseUnderscored((string)($options['extensionName'] ?? 'glossary2'));
+
+        return [
+            is_string($templatePath[$extKey] ?? null) ? trim($templatePath[$extKey]) : '',
+            is_string($templatePath['default'] ?? null) ? trim($templatePath['default']) : '',
+        ];
     }
 
     /**
@@ -373,14 +413,34 @@ class GlossaryService
      *
      * @return array<string, mixed>
      */
-    protected function getGlossary2Settings(?ServerRequestInterface $request): array
+    private function getGlossary2Settings(ServerRequestInterface $request): array
     {
-        $frontendTypoScript = $request?->getAttribute('frontend.typoscript');
+        $frontendTypoScript = $request->getAttribute('frontend.typoscript');
         if (!$frontendTypoScript instanceof FrontendTypoScript) {
+            $this->logger->warning(
+                'The request does not contain frontend TypoScript. TypoScript settings of glossary2 are ignored.',
+            );
+
             return [];
         }
 
-        $pluginSetup = $frontendTypoScript->getSetupArray()['plugin.'] ?? [];
+        try {
+            $pluginSetup = $frontendTypoScript->getSetupArray()['plugin.'] ?? [];
+        } catch (\RuntimeException) {
+            // The setup array is not initialized in cached frontend scope
+            $this->logger->warning(
+                'The TypoScript setup of the request is not initialized. TypoScript settings of glossary2 are ignored.',
+            );
+
+            return [];
+        }
+
+        if (!isset($pluginSetup['tx_glossary2.']['settings.'])) {
+            $this->logger->warning(
+                'TypoScript plugin.tx_glossary2.settings not found. Missing static template or site set of glossary2?',
+            );
+        }
+
         $settings = $this->typoScriptService->convertTypoScriptArrayToPlainArray(
             $pluginSetup['tx_glossary2.']['settings.'] ?? [],
         );

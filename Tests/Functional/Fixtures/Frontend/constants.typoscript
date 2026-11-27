@@ -1,0 +1,3 @@
+@import 'EXT:glossary2/Configuration/TypoScript/constants.typoscript'
+
+plugin.tx_glossary2.persistence.storagePid = 12
