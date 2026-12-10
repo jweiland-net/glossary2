@@ -78,7 +78,11 @@
     <f:if condition="{record.pi_flexform.{path}.categories}">
         <tr>
             <td><strong><f:translate key="{ll}plugin.preview.categories"/></strong></td>
-            <td>{record.pi_flexform_transformed.settings.categories}</td>
+            <td>
+                <f:for each="{record.pi_flexform.{path}.categories}" as="category" iteration="iterator">
+                    {category.title}<f:if condition="!{iterator.isLast}">, </f:if>
+                </f:for>
+            </td>
         </tr>
     </f:if>
     </tbody>
