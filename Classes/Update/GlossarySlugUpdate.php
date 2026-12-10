@@ -12,30 +12,30 @@ declare(strict_types=1);
 namespace JWeiland\Glossary2\Update;
 
 use Doctrine\DBAL\Exception;
+use Psr\Log\LoggerInterface;
+use TYPO3\CMS\Core\Attribute\UpgradeWizard;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Database\Query\QueryBuilder;
 use TYPO3\CMS\Core\Database\Query\Restriction\DeletedRestriction;
 use TYPO3\CMS\Core\DataHandling\SlugHelper;
+use TYPO3\CMS\Core\Upgrades\DatabaseUpdatedPrerequisite;
+use TYPO3\CMS\Core\Upgrades\UpgradeWizardInterface;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
-use TYPO3\CMS\Install\Attribute\UpgradeWizard;
-use TYPO3\CMS\Install\Updates\DatabaseUpdatedPrerequisite;
-use TYPO3\CMS\Install\Updates\UpgradeWizardInterface;
 
 /**
  * Updater to fill empty slug columns of glossary records
  */
 #[UpgradeWizard('glossary2UpdateSlug')]
-class GlossarySlugUpdate implements UpgradeWizardInterface
+final readonly class GlossarySlugUpdate implements UpgradeWizardInterface
 {
-    protected string $tableName = 'tx_glossary2_domain_model_glossary';
+    private const TABLE_NAME = 'tx_glossary2_domain_model_glossary';
 
-    protected string $fieldName = 'path_segment';
-
-    protected ?SlugHelper $slugHelper = null;
+    private const FIELD_NAME = 'path_segment';
 
     public function __construct(
-        private readonly ConnectionPool $connectionPool,
+        private ConnectionPool $connectionPool,
+        private LoggerInterface $logger,
     ) {}
 
     public function getTitle(): string
@@ -50,18 +50,18 @@ class GlossarySlugUpdate implements UpgradeWizardInterface
 
     public function updateNecessary(): bool
     {
-        $queryBuilder = $this->connectionPool->getQueryBuilderForTable($this->tableName);
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::TABLE_NAME);
         $amountOfRecordsWithEmptySlug = $queryBuilder
             ->count('*')
-            ->from($this->tableName)
+            ->from(self::TABLE_NAME)
             ->andWhere(
                 $queryBuilder->expr()->or(
                     $queryBuilder->expr()->eq(
-                        $this->fieldName,
+                        self::FIELD_NAME,
                         $queryBuilder->createNamedParameter('', Connection::PARAM_STR),
                     ),
                     $queryBuilder->expr()->isNull(
-                        $this->fieldName,
+                        self::FIELD_NAME,
                     ),
                 ),
             )
@@ -79,70 +79,84 @@ class GlossarySlugUpdate implements UpgradeWizardInterface
      */
     public function executeUpdate(): bool
     {
-        $queryBuilder = $this->connectionPool->getQueryBuilderForTable($this->tableName);
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::TABLE_NAME);
         $recordsToUpdate = $queryBuilder
-            ->select('uid', 'title', 'path_segment')
-            ->from($this->tableName)
+            ->select('uid', 'title')
+            ->from(self::TABLE_NAME)
             ->andWhere(
                 $queryBuilder->expr()->or(
                     $queryBuilder->expr()->eq(
-                        $this->fieldName,
+                        self::FIELD_NAME,
                         $queryBuilder->createNamedParameter('', Connection::PARAM_STR),
                     ),
                     $queryBuilder->expr()->isNull(
-                        $this->fieldName,
+                        self::FIELD_NAME,
                     ),
                 ),
             )
             ->executeQuery()
             ->fetchAllAssociative();
 
-        $connection = $this->connectionPool->getConnectionForTable($this->tableName);
+        $connection = $this->connectionPool->getConnectionForTable(self::TABLE_NAME);
+        $slugHelper = $this->getSlugHelper();
         foreach ($recordsToUpdate as $recordToUpdate) {
-            if ((string)$recordToUpdate['title'] !== '') {
-                $slug = $this->getSlugHelper()->sanitize((string)$recordToUpdate['title']);
-                $connection->update(
-                    $this->tableName,
-                    [
-                        $this->fieldName => $this->getUniqueValue(
-                            (int)$recordToUpdate['uid'],
-                            $slug,
-                        ),
-                    ],
-                    [
-                        'uid' => (int)$recordToUpdate['uid'],
-                    ],
+            if ((string)$recordToUpdate['title'] === '') {
+                $this->logger->notice(
+                    'No slug generated for glossary record {uid}, as its title is empty.',
+                    ['uid' => (int)$recordToUpdate['uid']],
                 );
+                continue;
             }
+
+            $slug = $slugHelper->sanitize((string)$recordToUpdate['title']);
+            $connection->update(
+                self::TABLE_NAME,
+                [
+                    self::FIELD_NAME => $this->getUniqueValue(
+                        (int)$recordToUpdate['uid'],
+                        $slug,
+                    ),
+                ],
+                [
+                    'uid' => (int)$recordToUpdate['uid'],
+                ],
+            );
         }
 
         return true;
     }
 
-    protected function getUniqueValue(int $uid, string $slug): string
+    private function getUniqueValue(int $uid, string $slug): string
     {
         $queryBuilder = $this->getUniqueCountQueryBuilder($uid, $slug);
         $statement = $queryBuilder->prepare();
         $queryResult = $statement->executeQuery();
 
-        if ($queryResult->fetchOne()) {
-            for ($counter = 1; $counter <= 100; $counter++) {
-                $queryResult->free();
-                $newSlug = $slug . '-' . $counter;
-                $statement->bindValue(1, $newSlug);
-                $resultQuery = $statement->executeQuery();
-                if (!$resultQuery->fetchOne()) {
-                    break;
-                }
+        if (!$queryResult->fetchOne()) {
+            return $slug;
+        }
+
+        for ($counter = 1; $counter <= 100; $counter++) {
+            $queryResult->free();
+            $newSlug = $slug . '-' . $counter;
+            $statement->bindValue(1, $newSlug);
+            $resultQuery = $statement->executeQuery();
+            if (!$resultQuery->fetchOne()) {
+                return $newSlug;
             }
         }
 
-        return $newSlug ?? $slug;
+        $this->logger->warning(
+            'Could not find a unique slug for glossary record {uid} within 100 attempts. Using "{slug}".',
+            ['uid' => $uid, 'slug' => $newSlug],
+        );
+
+        return $newSlug;
     }
 
-    protected function getUniqueCountQueryBuilder(int $uid, string $slug): QueryBuilder
+    private function getUniqueCountQueryBuilder(int $uid, string $slug): QueryBuilder
     {
-        $queryBuilder = $this->connectionPool->getQueryBuilderForTable($this->tableName);
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::TABLE_NAME);
         $queryBuilder
             ->getRestrictions()
             ->removeAll()
@@ -150,10 +164,10 @@ class GlossarySlugUpdate implements UpgradeWizardInterface
 
         return $queryBuilder
             ->count('uid')
-            ->from($this->tableName)
+            ->from(self::TABLE_NAME)
             ->andWhere(
                 $queryBuilder->expr()->eq(
-                    $this->fieldName,
+                    self::FIELD_NAME,
                     $queryBuilder->createPositionalParameter($slug, Connection::PARAM_STR),
                 ),
                 $queryBuilder->expr()->neq(
@@ -163,18 +177,31 @@ class GlossarySlugUpdate implements UpgradeWizardInterface
             );
     }
 
-    protected function getSlugHelper(): SlugHelper
+    private function getSlugHelper(): SlugHelper
     {
-        if ($this->slugHelper === null) {
-            $this->slugHelper = GeneralUtility::makeInstance(
-                SlugHelper::class,
-                $this->tableName,
-                $this->fieldName,
-                $GLOBALS['TCA'][$this->tableName]['columns']['path_segment']['config'] ?? [],
+        $fieldConfig = $GLOBALS['TCA'][self::TABLE_NAME]['columns']['path_segment']['config'] ?? [];
+
+        // Safe fallback configuration if the wizard runs during a deployment cold cache state
+        if (empty($fieldConfig)) {
+            $this->logger->warning(
+                'TCA of field path_segment of glossary2 is not available. Using fallback configuration to generate slugs.',
             );
+            $fieldConfig = [
+                'type' => 'slug',
+                'generatorOptions' => [
+                    'fields' => ['title'],
+                    'replacements' => ['/' => '-'],
+                ],
+                'fallbackCharacter' => '-',
+            ];
         }
 
-        return $this->slugHelper;
+        return GeneralUtility::makeInstance(
+            SlugHelper::class,
+            self::TABLE_NAME,
+            self::FIELD_NAME,
+            $fieldConfig,
+        );
     }
 
     /**

@@ -15,20 +15,12 @@ namespace JWeiland\Glossary2\Event;
  * Use this event, if you want to add or remove first letters, which were
  * found in the database, before the A-Z navigation is built.
  */
-class PostProcessFirstLettersEvent
+final class PostProcessFirstLettersEvent
 {
-    /**
-     * @var array<int, string>
-     */
-    protected array $firstLetters = [];
-
     /**
      * @param array<int, string> $firstLetters
      */
-    public function __construct(array $firstLetters)
-    {
-        $this->firstLetters = $firstLetters;
-    }
+    public function __construct(private array $firstLetters) {}
 
     /**
      * @return array<int, string>
