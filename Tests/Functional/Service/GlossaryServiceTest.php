@@ -80,7 +80,7 @@ class GlossaryServiceTest extends FunctionalTestCase
         $this->importCSVDataSet(__DIR__ . '/../Fixtures/sys_category.csv');
         $this->importCSVDataSet(__DIR__ . '/../Fixtures/sys_category_record_mm.csv');
 
-        $listenerProvider = $this->createMock(ListenerProviderInterface::class);
+        $listenerProvider = self::createStub(ListenerProviderInterface::class);
         $listenerProvider
             ->method('getListenersForEvent')
             ->willReturnCallback(fn(object $event): array => $this->listeners[$event::class] ?? []);

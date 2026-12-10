@@ -9,6 +9,7 @@ declare(strict_types=1);
  * LICENSE file that was distributed with this source code.
  */
 
+use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 use TYPO3\CMS\Extbase\Utility\ExtensionUtility;
 
 $pluginSignature = ExtensionUtility::registerPlugin(
@@ -19,4 +20,12 @@ $pluginSignature = ExtensionUtility::registerPlugin(
     'plugins',
     'glossary2.db:plugin.glossary.description',
     'FILE:EXT:glossary2/Configuration/FlexForms/Glossary.xml',
+);
+
+// The plugin type is based on the "header" type, which does not contain the record storage page
+ExtensionManagementUtility::addToAllTCAtypes(
+    'tt_content',
+    'pages, recursive',
+    $pluginSignature,
+    'after:pi_flexform',
 );
