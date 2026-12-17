@@ -102,27 +102,6 @@ final class GlossarySlugUpdateTest extends FunctionalTestCase
         self::assertSame('', $this->getSlug(1));
     }
 
-    #[Test]
-    public function executeUpdateLogsIfNoUniqueSlugCanBeFound(): void
-    {
-        $this->insertGlossary(1, 'Apple', 'apple');
-        for ($counter = 1; $counter <= 100; $counter++) {
-            $this->insertGlossary($counter + 1, 'Apple', 'apple-' . $counter);
-        }
-        $this->insertGlossary(500, 'Apple', '');
-
-        $logger = $this->createLoggerMock();
-        $logger
-            ->expects($this->once())
-            ->method('warning')
-            ->with(
-                self::stringContains('Could not find a unique slug'),
-                ['uid' => 500, 'slug' => 'apple-100'],
-            );
-
-        self::assertTrue($this->getSubject($logger)->executeUpdate());
-    }
-
     private function createLoggerMock(): LoggerInterface&MockObject
     {
         return $this->createMock(LoggerInterface::class);

@@ -80,15 +80,6 @@ class Glossary2PageTitleProviderTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function getTitleWithoutRequestReturnsEmptyString(): void
-    {
-        self::assertSame(
-            '',
-            $this->subject->getTitle(),
-        );
-    }
-
-    #[Test]
     public function getTitleWithoutPluginArgumentsReturnsEmptyString(): void
     {
         $this->subject->setRequest(

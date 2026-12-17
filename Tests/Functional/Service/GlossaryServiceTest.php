@@ -421,16 +421,12 @@ class GlossaryServiceTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function buildGlossaryLogsAndSkipsNotExistingTemplatePath(): void
+    public function buildGlossarySkipsNotExistingTemplatePathWithoutLogging(): void
     {
         $logger = $this->createLoggerMock();
         $logger
-            ->expects($this->once())
-            ->method('warning')
-            ->with(
-                self::stringContains('does not exist or is not allowed'),
-                ['templatePath' => 'EXT:glossary2/Resources/Private/Templates/DoesNotExist.html'],
-            );
+            ->expects($this->never())
+            ->method('info');
 
         $content = $this->getSubject($logger)->buildGlossary(
             $this->getQueryBuilder(),
@@ -449,16 +445,36 @@ class GlossaryServiceTest extends FunctionalTestCase
     #[Test]
     public function buildGlossaryRejectsTemplatePathOutsideOfAllowedPaths(): void
     {
+        $content = $this->getSubject()->buildGlossary(
+            $this->getQueryBuilder(),
+            ['templatePath' => '../../../../../../etc/passwd'],
+            $this->getExtbaseRequest()->withAttribute('frontend.typoscript', $this->getFrontendTypoScript()),
+        );
+
+        self::assertStringContainsString('<nav class="nav">', $content);
+    }
+
+    #[Test]
+    public function buildGlossaryLogsOnceIfNoConfiguredTemplatePathExists(): void
+    {
+        $extConf = GeneralUtility::makeInstance(ExtConf::class);
+        $extConf->setTemplatePath('EXT:glossary2/Resources/Private/Templates/DoesNotExistEither.html');
+
         $logger = $this->createLoggerMock();
         $logger
             ->expects($this->once())
-            ->method('warning')
+            ->method('info')
             ->with(
-                self::stringContains('does not exist or is not allowed'),
-                ['templatePath' => '../../../../../../etc/passwd'],
+                self::stringContains('Using default template'),
+                [
+                    'templatePaths' => [
+                        '../../../../../../etc/passwd',
+                        'EXT:glossary2/Resources/Private/Templates/DoesNotExistEither.html',
+                    ],
+                ],
             );
 
-        $content = $this->getSubject($logger)->buildGlossary(
+        $content = $this->getSubject($logger, $extConf)->buildGlossary(
             $this->getQueryBuilder(),
             ['templatePath' => '../../../../../../etc/passwd'],
             $this->getExtbaseRequest()->withAttribute('frontend.typoscript', $this->getFrontendTypoScript()),
@@ -740,10 +756,10 @@ class GlossaryServiceTest extends FunctionalTestCase
         return json_decode(trim($json), true, 512, JSON_THROW_ON_ERROR);
     }
 
-    private function getSubject(?LoggerInterface $logger = null): GlossaryService
+    private function getSubject(?LoggerInterface $logger = null, ?ExtConf $extConf = null): GlossaryService
     {
         return new GlossaryService(
-            GeneralUtility::makeInstance(ExtConf::class),
+            $extConf ?? GeneralUtility::makeInstance(ExtConf::class),
             $this->eventDispatcher,
             $this->get(ViewFactoryInterface::class),
             $this->charsetHelper,

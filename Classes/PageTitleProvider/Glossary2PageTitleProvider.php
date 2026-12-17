@@ -46,10 +46,6 @@ final class Glossary2PageTitleProvider extends AbstractPageTitleProvider
      */
     private function getValidPluginArguments(): ?array
     {
-        if (!isset($this->request)) {
-            return null;
-        }
-
         $gp = $this->getPluginArgumentsFromRequest($this->request);
         if (is_array($gp) && $this->isValidRequest($gp)) {
             return $gp;

@@ -319,21 +319,24 @@ final readonly class GlossaryService
 
     /**
      * Returns the absolute path of the first configured template which is allowed and exists.
-     * Paths which are not usable are logged and skipped, so the glossary never renders a non-existing path.
+     * Paths which are not usable are skipped, so the glossary never renders a non-existing path.
      *
      * @param array<string, mixed> $options
      */
     private function getTemplatePath(array $options, ServerRequestInterface $request): string
     {
-        foreach ($this->getTemplatePathCandidates($options, $request) as $templatePath) {
+        $templatePathCandidates = $this->getTemplatePathCandidates($options, $request);
+        foreach ($templatePathCandidates as $templatePath) {
             $absoluteTemplatePath = GeneralUtility::getFileAbsFileName($templatePath);
             if ($absoluteTemplatePath !== '' && is_file($absoluteTemplatePath)) {
                 return $absoluteTemplatePath;
             }
+        }
 
-            $this->logger->warning(
-                'Template path "{templatePath}" of glossary2 does not exist or is not allowed. Using next configured path.',
-                ['templatePath' => $templatePath],
+        if ($templatePathCandidates !== []) {
+            $this->logger->info(
+                'None of the configured template paths of glossary2 exists or is allowed. Using default template.',
+                ['templatePaths' => $templatePathCandidates],
             );
         }
 
@@ -390,7 +393,7 @@ final readonly class GlossaryService
     {
         $templatePath = $this->getGlossary2Settings($request)['templatePath'] ?? '';
         if (is_string($templatePath)) {
-            return $templatePath === '0' ? [] : [trim($templatePath)];
+            return [trim($templatePath)];
         }
 
         if (!is_array($templatePath)) {

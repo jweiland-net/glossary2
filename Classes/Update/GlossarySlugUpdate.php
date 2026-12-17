@@ -16,8 +16,8 @@ use Psr\Log\LoggerInterface;
 use TYPO3\CMS\Core\Attribute\UpgradeWizard;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
-use TYPO3\CMS\Core\Database\Query\QueryBuilder;
-use TYPO3\CMS\Core\Database\Query\Restriction\DeletedRestriction;
+use TYPO3\CMS\Core\DataHandling\Model\RecordState;
+use TYPO3\CMS\Core\DataHandling\Model\RecordStateFactory;
 use TYPO3\CMS\Core\DataHandling\SlugHelper;
 use TYPO3\CMS\Core\Upgrades\DatabaseUpdatedPrerequisite;
 use TYPO3\CMS\Core\Upgrades\UpgradeWizardInterface;
@@ -81,7 +81,7 @@ final readonly class GlossarySlugUpdate implements UpgradeWizardInterface
     {
         $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::TABLE_NAME);
         $recordsToUpdate = $queryBuilder
-            ->select('uid', 'title')
+            ->select('*')
             ->from(self::TABLE_NAME)
             ->andWhere(
                 $queryBuilder->expr()->or(
@@ -99,6 +99,7 @@ final readonly class GlossarySlugUpdate implements UpgradeWizardInterface
 
         $connection = $this->connectionPool->getConnectionForTable(self::TABLE_NAME);
         $slugHelper = $this->getSlugHelper();
+        $recordStateFactory = RecordStateFactory::forName(self::TABLE_NAME);
         foreach ($recordsToUpdate as $recordToUpdate) {
             if ((string)$recordToUpdate['title'] === '') {
                 $this->logger->notice(
@@ -108,14 +109,17 @@ final readonly class GlossarySlugUpdate implements UpgradeWizardInterface
                 continue;
             }
 
-            $slug = $slugHelper->sanitize((string)$recordToUpdate['title']);
+            $pid = (int)$recordToUpdate['pid'];
+            $slug = $this->buildUniqueSlug(
+                $slugHelper,
+                $slugHelper->generate($recordToUpdate, $pid),
+                $recordStateFactory->fromArray($recordToUpdate, $pid, (int)$recordToUpdate['uid']),
+            );
+
             $connection->update(
                 self::TABLE_NAME,
                 [
-                    self::FIELD_NAME => $this->getUniqueValue(
-                        (int)$recordToUpdate['uid'],
-                        $slug,
-                    ),
+                    self::FIELD_NAME => $slug,
                 ],
                 [
                     'uid' => (int)$recordToUpdate['uid'],
@@ -126,82 +130,37 @@ final readonly class GlossarySlugUpdate implements UpgradeWizardInterface
         return true;
     }
 
-    private function getUniqueValue(int $uid, string $slug): string
+    /**
+     * Applies the uniqueness configured in "eval" of the TCA slug field, as DataHandler does
+     */
+    private function buildUniqueSlug(SlugHelper $slugHelper, string $slug, RecordState $state): string
     {
-        $queryBuilder = $this->getUniqueCountQueryBuilder($uid, $slug);
-        $statement = $queryBuilder->prepare();
-        $queryResult = $statement->executeQuery();
+        $evalCodes = GeneralUtility::trimExplode(',', (string)($this->getFieldConfig()['eval'] ?? ''), true);
 
-        if (!$queryResult->fetchOne()) {
-            return $slug;
-        }
-
-        for ($counter = 1; $counter <= 100; $counter++) {
-            $queryResult->free();
-            $newSlug = $slug . '-' . $counter;
-            $statement->bindValue(1, $newSlug);
-            $resultQuery = $statement->executeQuery();
-            if (!$resultQuery->fetchOne()) {
-                return $newSlug;
-            }
-        }
-
-        $this->logger->warning(
-            'Could not find a unique slug for glossary record {uid} within 100 attempts. Using "{slug}".',
-            ['uid' => $uid, 'slug' => $newSlug],
-        );
-
-        return $newSlug;
-    }
-
-    private function getUniqueCountQueryBuilder(int $uid, string $slug): QueryBuilder
-    {
-        $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::TABLE_NAME);
-        $queryBuilder
-            ->getRestrictions()
-            ->removeAll()
-            ->add(GeneralUtility::makeInstance(DeletedRestriction::class));
-
-        return $queryBuilder
-            ->count('uid')
-            ->from(self::TABLE_NAME)
-            ->andWhere(
-                $queryBuilder->expr()->eq(
-                    self::FIELD_NAME,
-                    $queryBuilder->createPositionalParameter($slug, Connection::PARAM_STR),
-                ),
-                $queryBuilder->expr()->neq(
-                    'uid',
-                    $queryBuilder->createPositionalParameter($uid, Connection::PARAM_INT),
-                ),
-            );
+        return match (true) {
+            in_array('uniqueInSite', $evalCodes, true) => $slugHelper->buildSlugForUniqueInSite($slug, $state),
+            in_array('uniqueInPid', $evalCodes, true) => $slugHelper->buildSlugForUniqueInPid($slug, $state),
+            in_array('unique', $evalCodes, true) => $slugHelper->buildSlugForUniqueInTable($slug, $state),
+            default => $slug,
+        };
     }
 
     private function getSlugHelper(): SlugHelper
     {
-        $fieldConfig = $GLOBALS['TCA'][self::TABLE_NAME]['columns']['path_segment']['config'] ?? [];
-
-        // Safe fallback configuration if the wizard runs during a deployment cold cache state
-        if (empty($fieldConfig)) {
-            $this->logger->warning(
-                'TCA of field path_segment of glossary2 is not available. Using fallback configuration to generate slugs.',
-            );
-            $fieldConfig = [
-                'type' => 'slug',
-                'generatorOptions' => [
-                    'fields' => ['title'],
-                    'replacements' => ['/' => '-'],
-                ],
-                'fallbackCharacter' => '-',
-            ];
-        }
-
         return GeneralUtility::makeInstance(
             SlugHelper::class,
             self::TABLE_NAME,
             self::FIELD_NAME,
-            $fieldConfig,
+            $this->getFieldConfig(),
         );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function getFieldConfig(): array
+    {
+        return $GLOBALS['TCA'][self::TABLE_NAME]['columns'][self::FIELD_NAME]['config'];
     }
 
     /**
