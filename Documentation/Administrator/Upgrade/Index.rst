@@ -10,6 +10,89 @@ Upgrade
 If you update `glossary2` to a newer version, please read this section
 carefully!
 
+..  _upgrade-8-0-0:
+
+Upgrade to version 8.0.0
+========================
+
+Version 8.0.0 requires TYPO3 14.3 and PHP 8.2 to 8.5. TYPO3 13 and below
+are not supported anymore, use version 7.1.0 for TYPO3 13. All changes of
+version 7.1.0 are part of this version, see :ref:`upgrade-7-1-0`.
+
+..  _upgrade-8-0-0-integrators:
+
+Changes for integrators
+-----------------------
+
+..  rst-class:: bignums
+
+1.  Rename overridden Fluid templates
+
+    The Fluid templates, partials and layouts of glossary2 use the file
+    extension `.fluid.html` now (for example :file:`Glossary.fluid.html`
+    instead of :file:`Glossary.html`). Rename your overridden files and
+    adapt the setting `glossary2.templatePath`, the TypoScript
+    `plugin.tx_glossary2.settings.templatePath` and the extension
+    configuration `templatePath`. A configured path which does not exist
+    or is not allowed is ignored with a warning in the log. The next
+    configured path or the default template is used instead.
+
+2.  Check the FlexForm and the plugin
+
+    The FlexForm is registered with the plugin and the labels of the
+    extension use translation domains (for example `glossary2.db:`). The
+    backend preview of the plugin shows a warning if no starting point is
+    selected.
+
+3.  Run the upgrade wizards and the database compare
+
+    See :ref:`upgrade-7-1-0-integrators`. The wizards write problems like
+    FlexForms which can not be parsed or slugs which are not unique to the
+    TYPO3 log. The CType of plugins is used to find records, the former
+    `list_type` does not exist in TYPO3 14. Run `glossaryPluginUpdate`
+    first.
+
+4.  Check links to the detail and list view
+
+    An unknown, hidden or deleted glossary record in the detail view
+    responds with the HTTP status code 404 (error handling of the site is
+    used). An invalid `letter` argument in the list view is ignored, all
+    entries are shown and a flash message is rendered. The letter is
+    converted to lowercase.
+
+..  _upgrade-8-0-0-developers:
+
+Changes for developers
+----------------------
+
+*   `GlossaryService` is `final readonly` and stateless. The constructor
+    needs `CharsetHelper` and a PSR-3 logger additionally and the PSR-14
+    event dispatcher interface. Use dependency injection. The protected
+    methods were made private, so XClasses of the service are not possible.
+*   `GlossaryService::buildGlossary()` requires the arguments `$options`
+    and the current frontend request (`ServerRequestInterface`). Site
+    settings (`glossary2.templatePath`) have the highest priority for the
+    template path.
+*   `GlossaryService::getLetterConstraintForExtbaseQuery()` and
+    `getLetterConstraintForDoctrineQuery()` escape the wildcards `_` and
+    `%` of the letter. Only a lowercase letter `a-z` or `0-9` is accepted
+    in the list view. See `GlossaryRepository::isValidLetter()`.
+*   `AbstractControllerEventListener` is `abstract readonly`, event
+    listeners extending it have to be `readonly` too. The event listeners
+    use identifiers of the PHP attribute `#[AsEventListener]`.
+*   `GlossaryController` does not use `initializeView()` anymore. The
+    Fluid variable `data` is assigned together with the variables of the
+    event `PostProcessFluidVariablesEvent`. `showAction()` accepts a
+    nullable glossary and the controller needs `ErrorController` for the
+    404 response.
+*   The page title provider uses the request of `AbstractPageTitleProvider`.
+*   `GlossarySlugUpdate` and `MoveOldFlexFormSettingsUpdate` need a PSR-3
+    logger.
+*   The Composer package requires `typo3/cms-core`, `typo3/cms-extbase`,
+    `typo3/cms-fluid` and `typo3/cms-frontend` in version `^14.3`.
+    `typo3/cms-install` is not required anymore, as the upgrade wizards of
+    TYPO3 are part of the Core.
+
 ..  _upgrade-7-1-0:
 
 Upgrade to version 7.1.0

@@ -1,0 +1,10 @@
+@import 'EXT:glossary2/Configuration/TypoScript/setup.typoscript'
+
+page = PAGE
+page.10 = EXTBASEPLUGIN
+page.10 {
+  extensionName = Glossary2
+  pluginName = Glossary
+}
+
+plugin.tx_glossary2.settings.showGlossar = 1

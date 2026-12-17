@@ -13,6 +13,7 @@ namespace JWeiland\Glossary2\Tests\Functional\Repository;
 
 use JWeiland\Glossary2\Domain\Model\Glossary;
 use JWeiland\Glossary2\Domain\Repository\GlossaryRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
 use TYPO3\CMS\Core\Http\ServerRequest;
@@ -136,6 +137,45 @@ class GlossaryRepositoryTest extends FunctionalTestCase
         self::assertCount(
             1,
             $this->subject->searchGlossaries([2], 'u')->toArray(),
+        );
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function letterDataProvider(): array
+    {
+        return [
+            'Lowercase letter' => ['a', true],
+            'Merged numbers' => ['0-9', true],
+            'Empty string' => ['', false],
+            'Uppercase letter' => ['A', false],
+            'Two letters' => ['ab', false],
+            'Trailing line break' => ["a\n", false],
+            'LIKE wildcard percent' => ['%', false],
+            'LIKE wildcard underscore' => ['_', false],
+            'Single number' => ['1', false],
+            'Special char' => ['ä', false],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('letterDataProvider')]
+    public function isValidLetterAcceptsOnlyLowercaseLettersAndMergedNumbers(string $letter, bool $expected): void
+    {
+        self::assertSame(
+            $expected,
+            $this->subject->isValidLetter($letter),
+        );
+    }
+
+    #[Test]
+    public function searchGlossariesWithLikeWildcardAsLetterWillFindAllEntries(): void
+    {
+        $this->subject->setDefaultQuerySettings($this->querySettings);
+        self::assertCount(
+            7,
+            $this->subject->searchGlossaries([], '%')->toArray(),
         );
     }
 }

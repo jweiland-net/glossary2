@@ -13,6 +13,9 @@ namespace JWeiland\Glossary2\Tests\Functional\Update;
 
 use JWeiland\Glossary2\Update\MoveOldFlexFormSettingsUpdate;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\MockObject\MockObject;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
@@ -46,8 +49,8 @@ final class MoveOldFlexFormSettingsUpdateTest extends FunctionalTestCase
     #[Test]
     public function updateNecessaryWithUpToDatePluginsReturnsFalse(): void
     {
-        $this->insertContentElement(1, 'glossary2_glossary', '', self::FLEXFORM_UP_TO_DATE);
-        $this->insertContentElement(2, 'glossary2_glossary', '', '');
+        $this->insertContentElement(1, 'glossary2_glossary', self::FLEXFORM_UP_TO_DATE);
+        $this->insertContentElement(2, 'glossary2_glossary', '');
 
         self::assertFalse(
             $this->getSubject()->updateNecessary(),
@@ -57,8 +60,8 @@ final class MoveOldFlexFormSettingsUpdateTest extends FunctionalTestCase
     #[Test]
     public function updateNecessaryWithOutdatedPluginAfterUpToDatePluginReturnsTrue(): void
     {
-        $this->insertContentElement(1, 'glossary2_glossary', '', self::FLEXFORM_UP_TO_DATE);
-        $this->insertContentElement(2, 'glossary2_glossary', '', self::FLEXFORM_WITH_SCA);
+        $this->insertContentElement(1, 'glossary2_glossary', self::FLEXFORM_UP_TO_DATE);
+        $this->insertContentElement(2, 'glossary2_glossary', self::FLEXFORM_WITH_SCA);
 
         self::assertTrue(
             $this->getSubject()->updateNecessary(),
@@ -66,19 +69,36 @@ final class MoveOldFlexFormSettingsUpdateTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function updateNecessaryWithOutdatedListTypePluginReturnsTrue(): void
+    public function updateNecessaryIgnoresOutdatedFlexFormOfOtherContentTypes(): void
     {
-        $this->insertContentElement(1, 'list', 'glossary2_glossary', self::FLEXFORM_WITH_SCA);
+        $this->insertContentElement(1, 'list', self::FLEXFORM_WITH_SCA);
 
-        self::assertTrue(
+        self::assertFalse(
             $this->getSubject()->updateNecessary(),
         );
+    }
+
+    #[Test]
+    public function updateNecessaryLogsFlexFormWhichCanNotBeParsed(): void
+    {
+        $logger = $this->createLoggerMock();
+        $logger
+            ->expects($this->atLeastOnce())
+            ->method('warning')
+            ->with(
+                self::stringContains('could not be parsed'),
+                self::callback(static fn(array $context): bool => $context['uid'] === 1),
+            );
+
+        $this->insertContentElement(1, 'glossary2_glossary', '<T3FlexForms><data>');
+
+        self::assertFalse($this->getSubject($logger)->updateNecessary());
     }
 
     #[Test]
     public function executeUpdateMigratesOutdatedFlexForm(): void
     {
-        $this->insertContentElement(1, 'glossary2_glossary', '', self::FLEXFORM_WITH_SCA);
+        $this->insertContentElement(1, 'glossary2_glossary', self::FLEXFORM_WITH_SCA);
 
         $subject = $this->getSubject();
         self::assertTrue($subject->executeUpdate());
@@ -100,7 +120,7 @@ final class MoveOldFlexFormSettingsUpdateTest extends FunctionalTestCase
     #[Test]
     public function executeUpdateKeepsUpToDateFlexForm(): void
     {
-        $this->insertContentElement(1, 'glossary2_glossary', '', self::FLEXFORM_UP_TO_DATE);
+        $this->insertContentElement(1, 'glossary2_glossary', self::FLEXFORM_UP_TO_DATE);
 
         $this->getSubject()->executeUpdate();
 
@@ -110,14 +130,20 @@ final class MoveOldFlexFormSettingsUpdateTest extends FunctionalTestCase
         );
     }
 
-    private function getSubject(): MoveOldFlexFormSettingsUpdate
+    private function createLoggerMock(): LoggerInterface&MockObject
+    {
+        return $this->createMock(LoggerInterface::class);
+    }
+
+    private function getSubject(?LoggerInterface $logger = null): MoveOldFlexFormSettingsUpdate
     {
         return new MoveOldFlexFormSettingsUpdate(
             GeneralUtility::makeInstance(ConnectionPool::class),
+            $logger ?? new NullLogger(),
         );
     }
 
-    private function insertContentElement(int $uid, string $cType, string $listType, string $flexForm): void
+    private function insertContentElement(int $uid, string $cType, string $flexForm): void
     {
         GeneralUtility::makeInstance(ConnectionPool::class)
             ->getConnectionForTable('tt_content')
@@ -125,7 +151,6 @@ final class MoveOldFlexFormSettingsUpdateTest extends FunctionalTestCase
                 'uid' => $uid,
                 'pid' => 1,
                 'CType' => $cType,
-                'list_type' => $listType,
                 'pi_flexform' => $flexForm,
             ]);
     }

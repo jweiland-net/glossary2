@@ -23,7 +23,7 @@ Extension settings of tab "Basic"
 ..  confval:: templatePath
     :name: extension-templatePath
     :type: string
-    :default: `EXT:glossary2/Resources/Private/Templates/Glossary.html`
+    :default: `EXT:glossary2/Resources/Private/Templates/Glossary.fluid.html`
 
     Which template should be used to render the A-Z list. `EXT:` as prefix is
     possible. This is more a fallback, as you can override this option at

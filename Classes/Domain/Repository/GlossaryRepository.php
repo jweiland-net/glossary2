@@ -101,6 +101,15 @@ class GlossaryRepository extends Repository
     }
 
     /**
+     * A valid letter is a single lowercase letter a-z or the merged numbers "0-9".
+     * The check is strict (no trailing line breaks), as the letter is used in a LIKE constraint.
+     */
+    public function isValidLetter(string $letter): bool
+    {
+        return preg_match('@^(?:0-9|[a-z])\z@', $letter) === 1;
+    }
+
+    /**
      * @param array<int> $categories
      */
     protected function checkArgumentsForSearchGlossaries(array $categories, string $letter): bool
@@ -123,11 +132,6 @@ class GlossaryRepository extends Repository
             return false;
         }
 
-        // Check letter
-        if ($letter !== '' && !preg_match('@^0-9$|^[a-z]$@', $letter)) {
-            return false;
-        }
-
-        return true;
+        return $letter === '' || $this->isValidLetter($letter);
     }
 }

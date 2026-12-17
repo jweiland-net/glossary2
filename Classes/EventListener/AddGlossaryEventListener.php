@@ -18,21 +18,24 @@ use TYPO3\CMS\Core\Attribute\AsEventListener;
 use TYPO3\CMS\Core\Utility\ArrayUtility;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
-#[AsEventListener(after: AddPaginatorEventListener::class)]
-class AddGlossaryEventListener extends AbstractControllerEventListener
+#[AsEventListener(
+    identifier: 'glossary2/add-glossary-event-listener',
+    after: 'glossary2/add-paginator-event-listener',
+)]
+final readonly class AddGlossaryEventListener extends AbstractControllerEventListener
 {
     /**
      * @var array<string, mixed>
      */
-    protected array $allowedControllerActions = [
+    public const ALLOWED_CONTROLLER_ACTIONS = [
         'Glossary' => [
             'list',
         ],
     ];
 
     public function __construct(
-        protected readonly GlossaryService $glossaryService,
-        protected readonly GlossaryRepository $glossaryRepository,
+        private GlossaryService $glossaryService,
+        private GlossaryRepository $glossaryRepository,
     ) {}
 
     public function __invoke(PostProcessFluidVariablesEvent $event): void
@@ -58,7 +61,7 @@ class AddGlossaryEventListener extends AbstractControllerEventListener
     /**
      * @return array<string, mixed>
      */
-    protected function getOptions(PostProcessFluidVariablesEvent $event): array
+    private function getOptions(PostProcessFluidVariablesEvent $event): array
     {
         $options = [
             'extensionName' => 'glossary2',
