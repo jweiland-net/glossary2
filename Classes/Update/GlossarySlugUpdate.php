@@ -12,30 +12,30 @@ declare(strict_types=1);
 namespace JWeiland\Glossary2\Update;
 
 use Doctrine\DBAL\Exception;
+use Psr\Log\LoggerInterface;
+use TYPO3\CMS\Core\Attribute\UpgradeWizard;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
-use TYPO3\CMS\Core\Database\Query\QueryBuilder;
-use TYPO3\CMS\Core\Database\Query\Restriction\DeletedRestriction;
+use TYPO3\CMS\Core\DataHandling\Model\RecordState;
+use TYPO3\CMS\Core\DataHandling\Model\RecordStateFactory;
 use TYPO3\CMS\Core\DataHandling\SlugHelper;
+use TYPO3\CMS\Core\Upgrades\DatabaseUpdatedPrerequisite;
+use TYPO3\CMS\Core\Upgrades\UpgradeWizardInterface;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
-use TYPO3\CMS\Install\Attribute\UpgradeWizard;
-use TYPO3\CMS\Install\Updates\DatabaseUpdatedPrerequisite;
-use TYPO3\CMS\Install\Updates\UpgradeWizardInterface;
 
 /**
  * Updater to fill empty slug columns of glossary records
  */
 #[UpgradeWizard('glossary2UpdateSlug')]
-class GlossarySlugUpdate implements UpgradeWizardInterface
+final readonly class GlossarySlugUpdate implements UpgradeWizardInterface
 {
-    protected string $tableName = 'tx_glossary2_domain_model_glossary';
+    private const TABLE_NAME = 'tx_glossary2_domain_model_glossary';
 
-    protected string $fieldName = 'path_segment';
-
-    protected ?SlugHelper $slugHelper = null;
+    private const FIELD_NAME = 'path_segment';
 
     public function __construct(
-        private readonly ConnectionPool $connectionPool,
+        private ConnectionPool $connectionPool,
+        private LoggerInterface $logger,
     ) {}
 
     public function getTitle(): string
@@ -50,18 +50,18 @@ class GlossarySlugUpdate implements UpgradeWizardInterface
 
     public function updateNecessary(): bool
     {
-        $queryBuilder = $this->connectionPool->getQueryBuilderForTable($this->tableName);
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::TABLE_NAME);
         $amountOfRecordsWithEmptySlug = $queryBuilder
             ->count('*')
-            ->from($this->tableName)
+            ->from(self::TABLE_NAME)
             ->andWhere(
                 $queryBuilder->expr()->or(
                     $queryBuilder->expr()->eq(
-                        $this->fieldName,
+                        self::FIELD_NAME,
                         $queryBuilder->createNamedParameter('', Connection::PARAM_STR),
                     ),
                     $queryBuilder->expr()->isNull(
-                        $this->fieldName,
+                        self::FIELD_NAME,
                     ),
                 ),
             )
@@ -79,102 +79,88 @@ class GlossarySlugUpdate implements UpgradeWizardInterface
      */
     public function executeUpdate(): bool
     {
-        $queryBuilder = $this->connectionPool->getQueryBuilderForTable($this->tableName);
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::TABLE_NAME);
         $recordsToUpdate = $queryBuilder
-            ->select('uid', 'title', 'path_segment')
-            ->from($this->tableName)
+            ->select('*')
+            ->from(self::TABLE_NAME)
             ->andWhere(
                 $queryBuilder->expr()->or(
                     $queryBuilder->expr()->eq(
-                        $this->fieldName,
+                        self::FIELD_NAME,
                         $queryBuilder->createNamedParameter('', Connection::PARAM_STR),
                     ),
                     $queryBuilder->expr()->isNull(
-                        $this->fieldName,
+                        self::FIELD_NAME,
                     ),
                 ),
             )
             ->executeQuery()
             ->fetchAllAssociative();
 
-        $connection = $this->connectionPool->getConnectionForTable($this->tableName);
+        $connection = $this->connectionPool->getConnectionForTable(self::TABLE_NAME);
+        $slugHelper = $this->getSlugHelper();
+        $recordStateFactory = RecordStateFactory::forName(self::TABLE_NAME);
         foreach ($recordsToUpdate as $recordToUpdate) {
-            if ((string)$recordToUpdate['title'] !== '') {
-                $slug = $this->getSlugHelper()->sanitize((string)$recordToUpdate['title']);
-                $connection->update(
-                    $this->tableName,
-                    [
-                        $this->fieldName => $this->getUniqueValue(
-                            (int)$recordToUpdate['uid'],
-                            $slug,
-                        ),
-                    ],
-                    [
-                        'uid' => (int)$recordToUpdate['uid'],
-                    ],
+            if ((string)$recordToUpdate['title'] === '') {
+                $this->logger->notice(
+                    'No slug generated for glossary record {uid}, as its title is empty.',
+                    ['uid' => (int)$recordToUpdate['uid']],
                 );
+                continue;
             }
+
+            $pid = (int)$recordToUpdate['pid'];
+            $slug = $this->buildUniqueSlug(
+                $slugHelper,
+                $slugHelper->generate($recordToUpdate, $pid),
+                $recordStateFactory->fromArray($recordToUpdate, $pid, (int)$recordToUpdate['uid']),
+            );
+
+            $connection->update(
+                self::TABLE_NAME,
+                [
+                    self::FIELD_NAME => $slug,
+                ],
+                [
+                    'uid' => (int)$recordToUpdate['uid'],
+                ],
+            );
         }
 
         return true;
     }
 
-    protected function getUniqueValue(int $uid, string $slug): string
+    /**
+     * Applies the uniqueness configured in "eval" of the TCA slug field, as DataHandler does
+     */
+    private function buildUniqueSlug(SlugHelper $slugHelper, string $slug, RecordState $state): string
     {
-        $queryBuilder = $this->getUniqueCountQueryBuilder($uid, $slug);
-        $statement = $queryBuilder->prepare();
-        $queryResult = $statement->executeQuery();
+        $evalCodes = GeneralUtility::trimExplode(',', (string)($this->getFieldConfig()['eval'] ?? ''), true);
 
-        if ($queryResult->fetchOne()) {
-            for ($counter = 1; $counter <= 100; $counter++) {
-                $queryResult->free();
-                $newSlug = $slug . '-' . $counter;
-                $statement->bindValue(1, $newSlug);
-                $resultQuery = $statement->executeQuery();
-                if (!$resultQuery->fetchOne()) {
-                    break;
-                }
-            }
-        }
-
-        return $newSlug ?? $slug;
+        return match (true) {
+            in_array('uniqueInSite', $evalCodes, true) => $slugHelper->buildSlugForUniqueInSite($slug, $state),
+            in_array('uniqueInPid', $evalCodes, true) => $slugHelper->buildSlugForUniqueInPid($slug, $state),
+            in_array('unique', $evalCodes, true) => $slugHelper->buildSlugForUniqueInTable($slug, $state),
+            default => $slug,
+        };
     }
 
-    protected function getUniqueCountQueryBuilder(int $uid, string $slug): QueryBuilder
+    private function getSlugHelper(): SlugHelper
     {
-        $queryBuilder = $this->connectionPool->getQueryBuilderForTable($this->tableName);
-        $queryBuilder
-            ->getRestrictions()
-            ->removeAll()
-            ->add(GeneralUtility::makeInstance(DeletedRestriction::class));
-
-        return $queryBuilder
-            ->count('uid')
-            ->from($this->tableName)
-            ->andWhere(
-                $queryBuilder->expr()->eq(
-                    $this->fieldName,
-                    $queryBuilder->createPositionalParameter($slug, Connection::PARAM_STR),
-                ),
-                $queryBuilder->expr()->neq(
-                    'uid',
-                    $queryBuilder->createPositionalParameter($uid, Connection::PARAM_INT),
-                ),
-            );
+        return GeneralUtility::makeInstance(
+            SlugHelper::class,
+            self::TABLE_NAME,
+            self::FIELD_NAME,
+            $this->getFieldConfig(),
+        );
     }
 
-    protected function getSlugHelper(): SlugHelper
+    /**
+     * @return array<string, mixed>
+     */
+    private function getFieldConfig(): array
     {
-        if ($this->slugHelper === null) {
-            $this->slugHelper = GeneralUtility::makeInstance(
-                SlugHelper::class,
-                $this->tableName,
-                $this->fieldName,
-                $GLOBALS['TCA'][$this->tableName]['columns']['path_segment']['config'] ?? [],
-            );
-        }
-
-        return $this->slugHelper;
+        return $GLOBALS['TCA'][self::TABLE_NAME]['columns'][self::FIELD_NAME]['config'];
     }
 
     /**

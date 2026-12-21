@@ -5,11 +5,11 @@
     <sheets>
         <sDEF>
             <ROOT>
-                <sheetTitle>LLL:EXT:glossary2/Resources/Private/Language/FlexForms.xlf:sheetGeneral</sheetTitle>
+                <sheetTitle>glossary2.flex_forms:sheetGeneral</sheetTitle>
                 <type>array</type>
                 <el>
                     <settings.pidOfDetailPage>
-                        <label>LLL:EXT:glossary2/Resources/Private/Language/FlexForms.xlf:pidOfDetailPage</label>
+                        <label>glossary2.flex_forms:pidOfDetailPage</label>
                         <config>
                             <type>group</type>
                             <allowed>pages</allowed>
@@ -19,7 +19,7 @@
                         </config>
                     </settings.pidOfDetailPage>
                     <settings.pidOfListPage>
-                        <label>LLL:EXT:glossary2/Resources/Private/Language/FlexForms.xlf:pidOfListPage</label>
+                        <label>glossary2.flex_forms:pidOfListPage</label>
                         <config>
                             <type>group</type>
                             <allowed>pages</allowed>
@@ -29,7 +29,7 @@
                         </config>
                     </settings.pidOfListPage>
                     <settings.showGlossar>
-                        <label>LLL:EXT:glossary2/Resources/Private/Language/FlexForms.xlf:showGlossar</label>
+                        <label>glossary2.flex_forms:showGlossar</label>
                         <config>
                             <type>check</type>
                             <renderType>checkboxToggle</renderType>
@@ -37,7 +37,7 @@
                         </config>
                     </settings.showGlossar>
                     <settings.showAllLink>
-                        <label>LLL:EXT:glossary2/Resources/Private/Language/FlexForms.xlf:showAllLink</label>
+                        <label>glossary2.flex_forms:showAllLink</label>
                         <config>
                             <type>check</type>
                             <renderType>checkboxToggle</renderType>
@@ -45,7 +45,7 @@
                         </config>
                     </settings.showAllLink>
                     <settings.categories>
-                        <label>LLL:EXT:glossary2/Resources/Private/Language/FlexForms.xlf:categories</label>
+                        <label>glossary2.flex_forms:categories</label>
                         <config>
                             <type>select</type>
                             <renderType>selectTree</renderType>
